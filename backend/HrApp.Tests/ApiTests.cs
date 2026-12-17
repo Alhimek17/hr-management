@@ -198,4 +198,56 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
         typeof(Employee).GetProperty(field)!.SetValue(person,value);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Staff,person)).StatusCode);
     }
+
+    const string Schedule = "/api/staffing";
+
+    [Theory]
+    [InlineData("Manager")]
+    [InlineData("Employee")]
+    public async Task ScheduleIsPrivate(string role)
+    {
+        await SignIn(role);
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync(Schedule)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsJsonAsync(Schedule+"/departments",new {name="КБ"})).StatusCode);
+    }
+
+    [Fact]
+    public async Task ScheduleLifecycle()
+    {
+        await SignIn("HR");
+        var departments = Schedule+"/departments";
+        var jobs = Schedule+"/jobs";
+        var dept = (await (await client.PostAsJsonAsync(departments,new {name="Архив"}))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Division>())!;
+        Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync(departments,new {name=" архив "})).StatusCode);
+        var form = new {departmentId=dept.Id,name="Архивист",salary=51000,capacity=0.5m};
+        var job = (await (await client.PostAsJsonAsync(jobs,form)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Job>())!;
+        var pos = jobs+"/"+job.Id;
+        var unit = departments+"/"+dept.Id;
+        Assert.Equal(HttpStatusCode.Conflict,(await client.DeleteAsync(unit)).StatusCode);
+        var data = new Employee { FullName="Павел Орлов",JobId=job.Id,Rate=0.5m, Salary=99 };
+        var created = (await (await client.PostAsJsonAsync(Staff,data)).EnsureSuccessStatusCode()
+            .Content.ReadFromJsonAsync<Employee>())!;
+        Assert.Equal(25500m,created.Salary);
+        Assert.Equal("Архив",created.Department);
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync(Staff,data)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await client.DeleteAsync(pos)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await client.PutAsJsonAsync(pos,form with {capacity=0.25m})).StatusCode);
+        (await client.PutAsJsonAsync(unit,new {name="Архивный отдел"})).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync(pos,form with {salary=60000,name="Эксперт"})).EnsureSuccessStatusCode();
+        var path = Staff+"/"+created.Id;
+        var saved = (await client.GetFromJsonAsync<Employee>(path))!;
+        Assert.Equal(30000m,saved.Salary);
+        Assert.Equal("Эксперт",saved.Position);
+        Assert.Equal("Архивный отдел",saved.Department);
+        Assert.Equal(3,saved.History.Count);
+        saved.Status="Уволен";
+        (await client.PutAsJsonAsync(path,saved)).EnsureSuccessStatusCode();
+        var next = (await (await client.PostAsJsonAsync(Staff,data)).EnsureSuccessStatusCode()
+            .Content.ReadFromJsonAsync<Employee>())!;
+        (await client.DeleteAsync(Staff+"/"+next.Id)).EnsureSuccessStatusCode();
+        (await client.DeleteAsync(path)).EnsureSuccessStatusCode();
+        (await client.DeleteAsync(pos)).EnsureSuccessStatusCode();
+        (await client.DeleteAsync(unit)).EnsureSuccessStatusCode();
+    }
 }

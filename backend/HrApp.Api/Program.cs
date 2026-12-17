@@ -10,6 +10,7 @@ builder.Services.AddControllers();
 builder.Services.AddSingleton<UserService>();
 builder.Services.AddSingleton<ResetMail>();
 builder.Services.AddSingleton<EmployeeService>();
+builder.Services.AddSingleton<Staffing>();
 
 // JWT
 var jwtKey = builder.Configuration["Jwt:SecretKey"] ??=

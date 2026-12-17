@@ -1,0 +1,17 @@
+.account{padding-top:32px}
+.account main{max-width:1140px}
+h1{margin-top:32px!important}
+.stats,.editors{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.stats div{background:#173853;color:#d9ecff;border-radius:14px;padding:20px;font-size:14px}
+.stats b{display:block;color:white;font-size:24px;margin-top:8px;overflow-wrap:anywhere}
+.stats div:nth-child(3){background:#09695e}
+.editors{grid-template-columns:1fr 2fr}
+.account .line label{margin:0 0 16px}
+.account button{margin:3px;padding:10px}
+.account .danger{color:#97283b}
+.scroll{overflow:auto}
+table{width:100%;text-align:left;border-collapse:collapse;font-size:14px}
+th,td{padding:10px;border-bottom:1px solid #dae4ed;white-space:nowrap}
+th{background:#edf4fa}
+h2{overflow-wrap:anywhere}
+@media(max-width:760px){.editors{display:block}}

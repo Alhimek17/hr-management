@@ -6,7 +6,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Employee } from '../models/api.models';
 
+import { Schedule, staffingUrl } from '../staffing.component';
+
 interface Card extends Employee {
+  jobId:string; rate:number;
   email:string; phone:string; number:string; passport:string; snils:string; inn:string;
   birthDate:string; hireDate:string; status:string; version:number;
   history:{at:string;author:string;fields:string}[];
@@ -90,11 +93,26 @@ export class HrDashboardComponent implements OnInit {
     this.apply();
   }
 
+  schedule: Schedule = {departments:[],jobs:[]};
+
+  division(id:string) {
+    return this.schedule.departments.find(d=>d.id===id)?.name || '';
+  }
+
+  calculate(c:Card) {
+    const job = this.schedule.jobs.find(j=>j.id===c.jobId);
+    if (!job) { c.rate = 1; return; }
+    c.department = this.division(job.departmentId);
+    c.position = job.name;
+    c.salary = Math.round(Math.round(job.salary*100)*Math.round(c.rate*100)/100)/100;
+  }
+
   open(id?:string) {
+    this.http.get<Schedule>(staffingUrl,this.options).subscribe({error:this.fail,next:data=>this.schedule=data});
     this.notice = this.error = '';
     this.mode = id ? 'view' : 'edit';
     if (!id) {
-      this.card = {fullName:'',number:'',position:'',department:'',email:'',phone:'',passport:'',
+      this.card = {jobId:'',rate:1,fullName:'',number:'',position:'',department:'',email:'',phone:'',passport:'',
         snils:'',inn:'',status:'Работает',birthDate:'',hireDate:'',salary:0,version:0,history:[]};
       return;
     }

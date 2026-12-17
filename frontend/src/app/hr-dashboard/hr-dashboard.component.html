@@ -1,5 +1,5 @@
 <div class="account"><main>
-<header><strong>HR MANAGEMENT</strong><a href="/profile">Мой профиль</a>
+<header><strong>HR MANAGEMENT</strong><a href="/staffing">Штатное расписание</a><a href="/profile">Мой профиль</a>
 <button title="Выйти" (click)="logout()">Выйти</button></header>
 <p role="status" [class.error]="error">{{error || notice}}</p>
 @if (card; as c) {
@@ -21,10 +21,20 @@
 </div>
 </fieldset>
 <fieldset [disabled]="mode==='view' || busy">
-<legend>Работа</legend><div class="grid">
-<label>Отдел *<input name="dept" required maxlength="80" [(ngModel)]="c.department"></label>
-<label>Должность *<input name="job" required maxlength="80" [(ngModel)]="c.position"></label>
-<label>Оклад, ₽ *<input name="pay" type="number" required min="0" step="0.01" [(ngModel)]="c.salary"></label>
+<legend>Работа</legend>
+<label>Штатная позиция<select name="jobId" [(ngModel)]="c.jobId" (ngModelChange)="calculate(c)">
+<option value="">Ручной ввод · вне расписания</option>
+@for (j of schedule.jobs; track j.id) {
+<option [value]="j.id">{{division(j.departmentId)}} · {{j.name}} · {{j.salary}} ₽ · свободно {{j.capacity-j.used | number:'1.0-2'}}</option>
+}
+</select></label>
+<div class="grid">
+@if (c.jobId) {
+<label>Ставка сотрудника<input name="rate" type="number" step="0.01" min="0.01" max="1" required [(ngModel)]="c.rate" (ngModelChange)="calculate(c)"></label>
+}
+<label>Отдел *<input [readonly]="!!c.jobId" name="dept" required maxlength="80" [(ngModel)]="c.department"></label>
+<label>Должность *<input [readonly]="!!c.jobId" name="job" required maxlength="80" [(ngModel)]="c.position"></label>
+<label>Оклад, ₽ *<input [readonly]="!!c.jobId" name="pay" type="number" required min="0" step="0.01" [(ngModel)]="c.salary"></label>
 <label>Дата приёма<input name="hire" type="date" [(ngModel)]="c.hireDate"></label>
 <label>Статус<select name="status" [(ngModel)]="c.status"><option>Работает</option><option>Уволен</option></select></label>
 </div></fieldset>

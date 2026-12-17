@@ -12,6 +12,8 @@ public class Employee
     public string Position { get; set; } = string.Empty;
     public string Department { get; set; } = string.Empty;
     public decimal Salary { get; set; }
+    public string JobId { get; set; } = "";
+    public decimal Rate { get; set; } = 1;
     public string Number { get; set; } = "";
     public string Email { get; set; } = "";
     public string Phone { get; set; } = "";

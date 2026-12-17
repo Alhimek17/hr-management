@@ -1,0 +1,55 @@
+<div class="account"><main>
+<header><strong>HR MANAGEMENT</strong><a href="/hr-dashboard">Сотрудники</a><a href="/profile">Мой профиль</a></header>
+<h1>Штатное расписание</h1>
+<div class="stats">
+<div>План, ставок<b>{{capacity | number:'1.0-2'}}</b></div>
+<div>Занято<b>{{used | number:'1.0-2'}}</b></div>
+<div>Свободно<b>{{capacity-used | number:'1.0-2'}}</b></div>
+<div>Фонд окладов в месяц<b>{{budget | number:'1.0-2'}} ₽</b></div>
+</div>
+<p role="status" [class.error]="failed">{{message}}</p>
+<div class="editors">
+<section>
+<h2>{{department.id ? 'Изменить отдел' : 'Новый отдел'}}</h2>
+<form ngNativeValidate (ngSubmit)="save('departments',department)">
+<label>Название отдела<input id="department" required maxlength="80" name="dept" [(ngModel)]="department.name"></label>
+<button class="primary" [disabled]="busy">{{department.id ? 'Сохранить отдел' : 'Добавить отдел'}}</button>
+@if (department.id) { <button type="button" (click)="editDepartment()">Отмена</button>
+<p>Новое название появится в карточках и профилях этого отдела.</p> }
+</form>
+</section>
+<section>
+<h2>{{job.id ? 'Изменить должность' : 'Новая должность'}}</h2>
+<form ngNativeValidate (ngSubmit)="save('jobs',job)">
+<div class="line">
+<label>Подразделение<select required name="department" [(ngModel)]="job.departmentId" [disabled]="!!job.id">
+<option value="">Выберите отдел</option>
+@for (d of data.departments; track d.id) {<option [value]="d.id">{{d.name}}</option>}
+</select></label>
+<label>Должность<input id="position" required maxlength="80" name="name" [(ngModel)]="job.name"></label>
+</div>
+<div class="line">
+<label>Оклад за ставку, ₽<input type="number" min="0.01" step="0.01" max="999999999" required name="salary" [(ngModel)]="job.salary"></label>
+<label>Число ставок<input type="number" min="0.01" step="0.01" max="9999" required name="capacity" [(ngModel)]="job.capacity"></label>
+</div>
+<button class="primary" [disabled]="busy || !data.departments.length">{{job.id ? 'Сохранить должность' : 'Добавить должность'}}</button>
+@if (job.id) { <button type="button" (click)="editJob()">Отмена</button>
+<p>Название и оплата обновятся во всех привязанных карточках.</p> }
+</form>
+</section></div>
+<p>Занятость рассчитана по привязанным карточкам работающих сотрудников. Фонд окладов рассчитан на все плановые ставки.</p>
+@for (d of data.departments; track d.id) {
+<section><div class="line"><h2>{{d.name}}</h2>
+<div><button (click)="editDepartment(d)">Изменить отдел</button>
+<button class="danger" (click)="save('departments',d,true)">Удалить отдел</button></div></div>
+<div class="scroll"><table>
+<thead><tr><th>Должность</th><th>Оклад</th><th>План</th><th>Занято</th><th>Свободно</th><th>Действия</th></tr></thead>
+<tbody>
+@for (j of positions(d.id); track j.id) {
+<tr><td>{{j.name}}</td><td>{{j.salary | number:'1.0-2'}} ₽</td><td>{{j.capacity}}</td><td>{{j.used}}</td>
+<td>{{j.capacity-j.used | number:'1.0-2'}}</td><td><button (click)="editJob(j)">Изменить</button>
+<button class="danger" (click)="save('jobs',j,true)">Удалить</button></td></tr>
+} @empty { <tr><td colspan="6">В этом отделе пока нет должностей.</td></tr> }
+</tbody></table></div></section>
+} @empty { @if (!busy) { <p>Начните с создания первого отдела.</p> } }
+</main></div>

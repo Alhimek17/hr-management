@@ -136,10 +136,38 @@ def run(out, rows):
             expect(page.get_by_text('Карточка удалена')).to_be_visible()
             expect(row).to_have_count(0)
 
+        def schedule(page):
+            login(page,'HR')
+            page.get_by_text('Штатное расписание').click()
+            page.get_by_label('Название отдела').fill('Логистика')
+            page.get_by_text('Добавить отдел').click()
+            page.get_by_label('Подразделение').select_option(label='Логистика')
+            page.get_by_label('Должность',exact=True).fill('Логист')
+            page.get_by_label('Оклад за ставку').fill('80000')
+            page.get_by_label('Число ставок').fill('1.5')
+            page.get_by_text('Добавить должность').click()
+            expect(page.locator('tbody')).to_contain_text('Логист')
+            page.get_by_text('Сотрудники',exact=True).click()
+            page.get_by_text('Сбросить фильтры').click()
+            page.get_by_text('Добавить сотрудника').click()
+            page.get_by_label('ФИО').fill('Вера Романова')
+            slot = page.get_by_label('Штатная позиция')
+            expect(slot.locator('option')).to_have_count(2)
+            slot.select_option(index=1)
+            page.get_by_label('Ставка сотрудника').fill('0.5')
+            expect(page.get_by_label('Оклад, ₽')).to_have_value('40000')
+            page.get_by_text('Сохранить',exact=True).click()
+            expect(page.locator('tr').filter(has_text='Вера Романова')).to_contain_text('Логистика')
+            page.get_by_text('Штатное расписание').click()
+            expect(page.locator('tbody td').nth(3)).to_have_text('0.5')
+            expect(page.locator('tbody td').nth(4)).to_have_text('1')
+            page.screenshot(path=out/'schedule.png',full_page=True)
+
         for name,case in [('Гость и защищённый маршрут',guard),('Ошибка входа',wrong),
                           ('Ограничение для Employee',restricted),('Запись через API и таблица HR после перезагрузки',dashboard),
                           ('Выход и очистка сеанса',logout),('Регистрация и профиль',profile),
-                          ('Отдел руководителя',manager),('Одноразовое восстановление',recovery),('Кадровая карточка и фильтры',staff)]:
+                          ('Отдел руководителя',manager),('Одноразовое восстановление',recovery),('Кадровая карточка и фильтры',staff),
+                          ('Штатное расписание и полставки',schedule)]:
             page = browser.new_page(viewport={'width':1150,'height':530})
             try:
                 case(page)

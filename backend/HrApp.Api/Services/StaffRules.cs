@@ -43,6 +43,8 @@ public static class StaffRules
     public static string Changes(Employee a, Employee b)
     {
         var fields = new List<string>();
+        if (a.JobId != b.JobId) fields.Add("Штатная позиция");
+        if (a.Rate != b.Rate) fields.Add("Ставка");
         if (a.FullName != b.FullName) fields.Add("ФИО");
         if (a.Number != b.Number) fields.Add("Табельный номер");
         if (a.Email != b.Email) fields.Add("Email");

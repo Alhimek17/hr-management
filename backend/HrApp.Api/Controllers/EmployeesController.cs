@@ -7,14 +7,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace HrApp.Api.Controllers;
 
+[StaffWrite]
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "HR")] // Доступ только для роли HR
-public class EmployeesController : ControllerBase
+public class EmployeesController(EmployeeService _service, Staffing staffing) : ControllerBase
 {
-    private readonly EmployeeService _service;
 
-    public EmployeesController(EmployeeService service) => _service = service;
 
     [HttpGet]
     public async Task<IActionResult> GetAll() => Ok(await _service.GetAll());
@@ -44,6 +43,7 @@ public class EmployeesController : ControllerBase
             if (old.Version != emp.Version) return Conflict("Карточка изменилась. Откройте её заново.");
         }
         emp.Id = id;
+        if (await staffing.Assign(emp) is string issue) return BadRequest(issue);
         if (emp.Number == "") emp.Number = old?.Number is { Length: > 0 } number ? number :
             System.Security.Cryptography.RandomNumberGenerator.GetInt32(10000000, 100000000).ToString();
         if (StaffRules.Check(emp) is string message) return BadRequest(message);
