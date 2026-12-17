@@ -82,7 +82,7 @@ class Angular(SimpleHTTPRequestHandler):
     def __init__(self,*args):
         super().__init__(*args,directory=str(root/'frontend/dist/hr-app/browser'))
     def do_GET(self):
-        if self.path in ['/login','/hr-dashboard','/profile','/staffing']: self.path='/index.html'
+        if self.path in ['/login','/hr-dashboard','/profile','/staffing','/orders']: self.path='/index.html'
         super().do_GET()
     def log_message(self,*args): pass
 

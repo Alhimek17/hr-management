@@ -1,5 +1,5 @@
 <div class="account"><main>
-<header><strong>HR MANAGEMENT</strong><a href="/staffing">Штатное расписание</a><a href="/profile">Мой профиль</a>
+<header><strong>HR MANAGEMENT</strong><a href="/orders">Приказы</a><a href="/staffing">Штатное расписание</a><a href="/profile">Мой профиль</a>
 <button title="Выйти" (click)="logout()">Выйти</button></header>
 <p role="status" [class.error]="error">{{error || notice}}</p>
 @if (card; as c) {
@@ -106,6 +106,7 @@
 <p>{{x.department}} · {{x.position}} · {{x.rate}} ст. · {{x.salary}} ₽</p>
 }
 <small>{{x.author}}</small>
+@if (!x.cancelled && x.kind!=='Больничный') { <a [href]="'/orders#'+c.id+'/'+x.id">Открыть приказ</a> }
 @if (x.kind==='Отпуск' && !x.cancelled && x.start>today) {
 <button type="button" [disabled]="busy" (click)="record(c,x)">Отменить отпуск</button>
 }

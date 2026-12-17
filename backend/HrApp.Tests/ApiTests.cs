@@ -1,3 +1,4 @@
+using HrApp.Api.Controllers;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
 using HrApp.Api.Services;
@@ -7,6 +8,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Hosting;
 using HrApp.Api.Models;
+
 
 namespace HrApp.Tests;
 
@@ -313,5 +315,65 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
         await SignIn(role);
         Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsJsonAsync(Staff+"/123/events",
             new {version=1,kind="Приём",start="2024-01-01"})).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Manager")]
+    [InlineData("Employee")]
+    public async Task PrivateArchive(string role)
+    {
+        await SignIn(role);
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync("/api/orders")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync("/api/orders/demo/pdf")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Приём","Принять на работу")]
+    [InlineData("Увольнение","Причина увольнения")]
+    [InlineData("Отпуск","3 календ. дн.")]
+    [InlineData("Перевод","Прежнее назначение")]
+    public async Task OrderSnapshot(string kind,string expected)
+    {
+        await SignIn("HR");
+        var db=host.Services.GetRequiredService<EmployeeService>();
+        var id=Guid.NewGuid().ToString("N");
+        var person=new Employee {FullName="Ольга Синицына",Number="123456",Events=[
+            new WorkEvent(id,kind,"2024-02-28",kind=="Отпуск"?"2024-03-01":"","Заявление","Склад",
+                "Мастер",1,50000,username,"Младший мастер")]};
+        await db.Create(person);
+        var form=new { employeeId=person.Id,eventId=id,version=0,organization="ООО А & Б",basis="Документ № 7" };
+        const string url="/api/orders";
+        (await client.PostAsJsonAsync(url+"/preview",form)).EnsureSuccessStatusCode();
+        Assert.DoesNotContain((await client.GetFromJsonAsync<PersonnelOrder[]>(url))!,o=>o.Id==id);
+        var order=(await (await client.PostAsJsonAsync(url,form)).EnsureSuccessStatusCode()
+            .Content.ReadFromJsonAsync<PersonnelOrder>())!;
+        Assert.Contains(order.Lines,l=>l.Contains(expected));
+        Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync(url,form)).StatusCode);
+        await db.Delete(person.Id!,null);
+        var saved=(await client.GetFromJsonAsync<PersonnelOrder[]>(url))!.Single(o=>o.Id==id);
+        Assert.Equal(order.Lines,saved.Lines);
+        var pdf=await client.GetByteArrayAsync(url+"/"+id+"/pdf");
+        Assert.True(pdf.AsSpan().StartsWith("%PDF-"u8));
+        using var zip=new System.IO.Compression.ZipArchive(new MemoryStream(await client.GetByteArrayAsync(url+"/"+id+"/docx")));
+        using var file=zip.GetEntry("word/document.xml")!.Open();
+        var xml=System.Xml.Linq.XDocument.Load(file);
+        Assert.Contains("ООО А & Б",xml.Root!.Value);
+        Assert.Contains(person.FullName,xml.Root.Value);
+    }
+
+    [Fact]
+    public async Task CancelledVacationOrder()
+    {
+        await SignIn("HR");
+        var e=(await (await client.PostAsJsonAsync(Staff,new Employee {FullName="Пётр Иванов",Department="Склад",
+            Position="Мастер",HireDate="2023-02-01"})).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Employee>())!;
+        var path=Staff+"/"+e.Id+"/events";
+        var leave=(await (await client.PostAsJsonAsync(path,new {version=e.Version,kind="Отпуск",start="2099-01-10",end="2099-01-12"}))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Employee>())!;
+        var id=leave.Events.Last().Id;
+        var form=new { employeeId=e.Id,eventId=id,version=leave.Version,organization="Тест",basis="График" };
+        (await client.PostAsJsonAsync("/api/orders",form)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(path,new {version=leave.Version,kind="Отмена",start="",eventId=id})).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict,(await client.GetAsync("/api/orders/"+id+"/pdf")).StatusCode);
     }
 }

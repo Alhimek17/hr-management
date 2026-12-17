@@ -202,11 +202,38 @@ def run(out, rows):
             expect(entries.first).to_contain_text('По собственному желанию')
             expect(kind).to_have_count(0)
 
+        def orders(page):
+            login(page,'HR')
+            page.get_by_text('Приказы',exact=True).click()
+            people = page.locator('select[name=person]')
+            option = people.locator('option').filter(has_text='Анна Соколова')
+            people.select_option(value=option.get_attribute('value'))
+            event = page.get_by_label('Тип приказа и дата события')
+            expect(event.locator('option')).to_have_count(5)
+            page.get_by_label('Организация').fill('ООО «Меридиан»')
+            page.get_by_label('Документ-основание').fill('Заявление от 29.04.2024')
+            page.get_by_text('Предпросмотр',exact=True).click()
+            expect(page.locator('article')).to_contain_text('По собственному желанию')
+            page.get_by_text('Выпустить и сохранить в архив').click()
+            expect(page.get_by_text('Печать',exact=True)).to_be_visible()
+            page.reload()
+            page.locator('.record').first.click()
+            expect(page.locator('article')).to_contain_text('Анна Соколова')
+            for ext in ['PDF','DOCX']:
+                with page.expect_download() as download:
+                    page.get_by_text('Скачать '+ext).click()
+                download.value.save_as(out/('sample.'+ext.lower()))
+            page.emulate_media(media='print')
+            expect(page.locator('aside')).to_be_hidden()
+            expect(page.locator('article')).to_be_visible()
+            page.emulate_media(media='screen')
+            page.screenshot(path=out/'orders.png',full_page=True)
+
         for name,case in [('Гость и защищённый маршрут',guard),('Ошибка входа',wrong),
                           ('Ограничение для Employee',restricted),('Запись через API и таблица HR после перезагрузки',dashboard),
                           ('Выход и очистка сеанса',logout),('Регистрация и профиль',profile),
                           ('Отдел руководителя',manager),('Одноразовое восстановление',recovery),('Кадровая карточка и фильтры',staff),
-                          ('Штатное расписание и полставки',schedule),('Трудовая деятельность',employment)]:
+                          ('Штатное расписание и полставки',schedule),('Трудовая деятельность',employment),('Архив и экспорт приказов',orders)]:
             page = browser.new_page(viewport={'width':1150,'height':530})
             try:
                 case(page)

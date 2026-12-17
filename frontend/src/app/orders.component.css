@@ -1,0 +1,21 @@
+.account{padding-top:30px}
+.account main{max-width:1220px}
+h1{margin-top:30px!important}
+.workspace{display:grid;grid-template-columns: minmax(290px,1fr) 2fr;gap:26px}
+fieldset,aside,.viewer{min-width:0;border:0}
+.account section{padding:24px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+.account .record{text-align:left;width:100%;margin-top:12px;overflow-wrap:anywhere}
+small,footer{display:block;color:#546678;font-weight:400;margin-top:8px}
+[role=alert],article strong{color:#aa2637}
+article{background:white;border:1px solid #dfe6ee;box-shadow:0 12px 30px #132f4d0c;padding:9%;min-height:820px;color:#192637}
+article p{font:16px/1.45 Georgia,serif!important}
+article p:nth-of-type(-n+4){text-align:center}
+article p:nth-of-type(2),article p:nth-of-type(4){font-weight:bold!important;font-size:19px!important}
+article p:nth-last-of-type(3){margin-top:36px}
+@media(max-width:800px){.workspace{display:block}}
+@media print{
+header,aside,.tools,footer,h1,[role=alert]{display:none!important}
+.workspace,.account,main,article{display:block;background:white;padding:0;border:0;box-shadow:none;min-height:0}
+article p{break-inside:avoid}
+}

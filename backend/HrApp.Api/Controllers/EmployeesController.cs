@@ -11,7 +11,7 @@ namespace HrApp.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "HR")] // Доступ только для роли HR
-public partial class EmployeesController(EmployeeService _service, Staffing staffing) : ControllerBase
+public partial class EmployeesController(EmployeeService _service, Staffing staffing, UserService accounts) : ControllerBase
 {
 
 

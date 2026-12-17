@@ -1,3 +1,4 @@
+using MongoDB.Driver;
 using HrApp.Api.Models;
 using HrApp.Api.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -108,6 +109,10 @@ public partial class EmployeesController
         }
         e.History.Add(new StaffChange(DateTime.UtcNow,User.Identity!.Name!,form.Kind+" · "+start));
         e.Version++;
-        return await _service.Update(e,form.Version) ? Ok(e) : Conflict("Обновите карточку.");
+        if (!await _service.Update(e,form.Version)) return Conflict("Обновите карточку.");
+        if (form.Kind == "Отмена")
+            await accounts.Db.GetCollection<PersonnelOrder>("orders").UpdateOneAsync(x=>x.Id==form.EventId,
+                Builders<PersonnelOrder>.Update.Set(x=>x.Cancelled,true));
+        return Ok(e);
     }
 }

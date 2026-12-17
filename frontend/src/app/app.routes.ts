@@ -1,3 +1,4 @@
+import { OrdersComponent } from './orders.component';
 import { StaffingComponent } from './staffing.component';
 import { ProfileComponent } from "./profile.component";
 import { Routes } from '@angular/router';
@@ -10,6 +11,7 @@ export const routes: Routes = [
   { path: 'login', component: LoginComponent },
   { path: 'profile', component: ProfileComponent, canActivate: [roleGuard(['HR','Manager','Employee'])] },
   { path: 'staffing', component: StaffingComponent, canActivate: [roleGuard(['HR'])] },
+  { path: 'orders', component: OrdersComponent, canActivate: [roleGuard(['HR'])] },
   { 
     path: 'hr-dashboard', 
     component: HrDashboardComponent, 
