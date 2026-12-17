@@ -145,7 +145,7 @@ public class AuthController(UserService service, IConfiguration _config, ResetMa
         var manager = (await service.ById(MyId))!;
         if (manager.Role != "Manager" || string.IsNullOrWhiteSpace(manager.Department)) return Forbid();
         return Ok(await service.Db.GetCollection<Employee>("employees")
-            .Find(e => e.Department == manager.Department)
+            .Find(e => e.Department == manager.Department && e.Status != "Уволен")
             .Project(e => new { e.FullName, e.Position, e.Department }).ToListAsync());
     }
 

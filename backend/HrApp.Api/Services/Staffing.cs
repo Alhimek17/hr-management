@@ -58,7 +58,7 @@ public class Staffing(UserService users)
 
     public async Task Refresh(Job job, string department, string author)
     {
-        var linked = await People.Find(e => e.JobId == job.Id).ToListAsync();
+        var linked = await People.Find(e => e.JobId == job.Id && e.Status != "Уволен").ToListAsync();
         foreach (var e in linked)
         {
             var pay = Pay(job.Salary,e.Rate);

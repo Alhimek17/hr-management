@@ -22,7 +22,8 @@
 </fieldset>
 <fieldset [disabled]="mode==='view' || busy">
 <legend>Работа</legend>
-<label>Штатная позиция<select name="jobId" [(ngModel)]="c.jobId" (ngModelChange)="calculate(c)">
+@if (c.id && c.hireDate && mode==='edit') { <p>Для смены должности или ставки откройте карточку в режиме просмотра и выберите «Перевод».</p> }
+<label>Штатная позиция<select name="jobId" [disabled]="!!c.id && (!!c.hireDate || c.status==='Уволен')" [(ngModel)]="c.jobId" (ngModelChange)="calculate(c)">
 <option value="">Ручной ввод · вне расписания</option>
 @for (j of schedule.jobs; track j.id) {
 <option [value]="j.id">{{division(j.departmentId)}} · {{j.name}} · {{j.salary}} ₽ · свободно {{j.capacity-j.used | number:'1.0-2'}}</option>
@@ -30,13 +31,13 @@
 </select></label>
 <div class="grid">
 @if (c.jobId) {
-<label>Ставка сотрудника<input name="rate" type="number" step="0.01" min="0.01" max="1" required [(ngModel)]="c.rate" (ngModelChange)="calculate(c)"></label>
+<label>Ставка сотрудника<input name="rate" [readonly]="!!c.id && !!c.hireDate" type="number" step="0.01" min="0.01" max="1" required [(ngModel)]="c.rate" (ngModelChange)="calculate(c)"></label>
 }
-<label>Отдел *<input [readonly]="!!c.jobId" name="dept" required maxlength="80" [(ngModel)]="c.department"></label>
-<label>Должность *<input [readonly]="!!c.jobId" name="job" required maxlength="80" [(ngModel)]="c.position"></label>
+<label>Отдел *<input [readonly]="!!c.jobId || (!!c.id && !!c.hireDate)" name="dept" required maxlength="80" [(ngModel)]="c.department"></label>
+<label>Должность *<input [readonly]="!!c.jobId || (!!c.id && !!c.hireDate)" name="job" required maxlength="80" [(ngModel)]="c.position"></label>
 <label>Оклад, ₽ *<input [readonly]="!!c.jobId" name="pay" type="number" required min="0" step="0.01" [(ngModel)]="c.salary"></label>
-<label>Дата приёма<input name="hire" type="date" [(ngModel)]="c.hireDate"></label>
-<label>Статус<select name="status" [(ngModel)]="c.status"><option>Работает</option><option>Уволен</option></select></label>
+<label>Дата приёма<input name="hire" [readonly]="!!c.id" type="date" [(ngModel)]="c.hireDate"></label>
+<label>Статус<input readonly [value]="c.status"></label>
 </div></fieldset>
 <fieldset [disabled]="mode==='view' || busy">
 <legend>Контакты</legend><div class="grid">
@@ -54,6 +55,65 @@
 @if (mode==='view') {
 <div class="line"><button class="primary" (click)="mode='edit'">Редактировать</button>
 <button class="danger" (click)="mode='delete'">Удалить</button></div>
+<h2>Трудовая деятельность</h2>
+<div class="balances">
+<div>Отпуск использован<b>{{vacation(c,false)}} дн.</b></div>
+<div>Запланировано<b>{{vacation(c,true)}} дн.</b></div>
+<div>Больничных листов<b>{{sickCount(c)}}</b></div>
+</div>
+<p>Учтены календарные дни за всё время работы, включая обе даты периода.</p>
+@if (c.status!=='Уволен') {
+<form class="event" ngNativeValidate (ngSubmit)="record(c)">
+<div class="grid">
+<label>Кадровое событие<select name="kind" [ngModel]="eventForm.kind" (ngModelChange)="eventForm=blankEvent($event);error=eventMessage=''">
+@if (!c.hireDate) {<option>Приём</option>} @else {
+<option>Отпуск</option><option>Больничный</option><option>Перевод</option><option>Увольнение</option>
+}
+</select></label>
+<label>Дата события<input name="start" type="date" required [min]="c.hireDate" [max]="eventForm.kind==='Отпуск'?'9999-12-31':today" [(ngModel)]="eventForm.start"></label>
+@if (eventForm.kind==='Больничный' || eventForm.kind==='Отпуск') {
+<label>Последний день<input type="date" name="end" [min]="eventForm.start" required [(ngModel)]="eventForm.end"></label>
+}
+@if (eventForm.kind==='Больничный' || eventForm.kind==='Увольнение') {
+<label>{{eventForm.kind==='Больничный'?'Номер листка':'Причина увольнения'}}<input name="note" required maxlength="250" [(ngModel)]="eventForm.note"></label>
+}
+@if (eventForm.kind==='Перевод') {
+<label>Новое назначение<select name="newJob" required [(ngModel)]="eventForm.jobId">
+<option value="">Выберите позицию</option>
+@for (j of schedule.jobs; track j.id) {
+<option [value]="j.id">{{division(j.departmentId)}} · {{j.name}} · {{j.salary}} ₽</option>
+}
+</select></label>
+<label>Новая ставка<input name="newRate" required min="0.01" max="1" step="0.01" type="number" [(ngModel)]="eventForm.rate"></label>
+}
+</div>
+@if (!c.hireDate) { <p>Укажите дату приёма. В историю попадут текущие отдел, должность и ставка.</p> }
+<button class="primary" [disabled]="busy">Оформить событие</button>
+</form>
+}
+<div aria-live="polite">{{eventMessage}}</div>
+<h2>Хронология и график отсутствий</h2>
+@for (x of timeline(c); track x.id) {
+<div class="entry" [class.cancelled]="x.cancelled">
+<strong>{{x.kind}} · {{x.start | date:'dd.MM.yyyy'}}
+@if (x.end) { — {{x.end | date:'dd.MM.yyyy'}} · {{days(x.start,x.end)}} дн. }
+</strong>
+@if (x.cancelled) { · Отменён }
+@else if (x.end) { · {{x.start>today?'Запланировано':today > x.end?'Завершено':'Сейчас'}} }
+@if (x.note) { <p>{{x.kind==='Больничный'?'Листок № ':''}}{{x.note}}</p> }
+@if (!x.end) {
+@if (x.previous) { <p>До перевода · {{x.previous}}</p> }
+<p>{{x.department}} · {{x.position}} · {{x.rate}} ст. · {{x.salary}} ₽</p>
+}
+<small>{{x.author}}</small>
+@if (x.kind==='Отпуск' && !x.cancelled && x.start>today) {
+<button type="button" [disabled]="busy" (click)="record(c,x)">Отменить отпуск</button>
+}
+</div>
+} @empty {
+@if (c.hireDate) {<p>Приём · {{c.hireDate | date:'dd.MM.yyyy'}} · по данным старой карточки</p>}
+@else {<p>Кадровых событий пока нет.</p>}
+}
 <h2>История изменений</h2>
 @for (event of c.history.slice().reverse(); track $index) {
 <article>{{event.at | date:'dd.MM.yyyy HH:mm'}} · {{event.author}} · {{event.fields}}</article>

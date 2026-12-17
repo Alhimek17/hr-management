@@ -11,7 +11,7 @@ namespace HrApp.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "HR")] // Доступ только для роли HR
-public class EmployeesController(EmployeeService _service, Staffing staffing) : ControllerBase
+public partial class EmployeesController(EmployeeService _service, Staffing staffing) : ControllerBase
 {
 
 
@@ -43,10 +43,11 @@ public class EmployeesController(EmployeeService _service, Staffing staffing) : 
             if (old.Version != emp.Version) return Conflict("Карточка изменилась. Откройте её заново.");
         }
         emp.Id = id;
-        if (await staffing.Assign(emp) is string issue) return BadRequest(issue);
+        if (emp.Status != "Уволен" && await staffing.Assign(emp) is string issue) return BadRequest(issue);
         if (emp.Number == "") emp.Number = old?.Number is { Length: > 0 } number ? number :
             System.Security.Cryptography.RandomNumberGenerator.GetInt32(10000000, 100000000).ToString();
         if (StaffRules.Check(emp) is string message) return BadRequest(message);
+        if (PrepareEmployment(emp,old) is string problem) return BadRequest(problem);
         var changes = old == null ? "Создание карточки" : StaffRules.Changes(old, emp);
         if (changes == "") return NoContent();
         emp.History = old?.History ?? [];

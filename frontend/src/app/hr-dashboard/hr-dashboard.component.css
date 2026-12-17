@@ -15,3 +15,10 @@ td,th {padding:14px 10px; border-bottom:1px solid #e3ebf2}
 tr:hover {background:#f8fbff}
 .salary {color:#08725a; font-weight:600}
 .account .danger {color:#ad263d}
+
+.balances {display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+.balances div,.event {background:#f0f6fc;padding:18px;border-radius:12px;color:#23486d;font-size:14px}
+.balances b {display:block;font-size:23px;margin-top:8px}
+.entry {border-left:3px solid #3475c4;background:#f7fafc;padding:18px;margin:12px 0;overflow-wrap:anywhere}
+.entry small {color:#465f78;margin-right:20px}
+.entry.cancelled {border-color:#afbcca;color:#566576}

@@ -8,7 +8,12 @@ import { Employee } from '../models/api.models';
 
 import { Schedule, staffingUrl } from '../staffing.component';
 
+interface WorkEvent {
+  id:string; kind:string; start:string; end:string; note:string; author:string;
+  previous:string; department:string; position:string; rate:number; salary:number; cancelled:boolean;
+}
 interface Card extends Employee {
+  events:WorkEvent[];
   jobId:string; rate:number;
   email:string; phone:string; number:string; passport:string; snils:string; inn:string;
   birthDate:string; hireDate:string; status:string; version:number;
@@ -107,18 +112,63 @@ export class HrDashboardComponent implements OnInit {
     c.salary = Math.round(Math.round(job.salary*100)*Math.round(c.rate*100)/100)/100;
   }
 
+  today = new Date().toISOString().slice(0,10);
+  eventForm = this.blankEvent();
+  eventMessage = '';
+
+  blankEvent(kind='Отпуск') {
+    return {kind,start:this.today,end:'',note:'',jobId:'',rate:1,eventId:''};
+  }
+
+  timeline(c:Card) {
+    return [...c.events].reverse().sort((a,b)=>b.start.localeCompare(a.start));
+  }
+
+  days(start:string,end:string) {
+    return Math.max(0,Math.round((Date.parse(end)-Date.parse(start))/86400000)+1);
+  }
+
+  vacation(c:Card,planned:boolean) {
+    return c.events.filter(x=>x.kind==='Отпуск' && !x.cancelled).reduce((sum,x)=>{
+      const used = this.days(x.start,x.end<this.today ? x.end : this.today);
+      return sum+(planned ? this.days(x.start,x.end)-used : used);
+    },0);
+  }
+
+  record(c:Card,cancel?:WorkEvent) {
+    if (this.busy) return;
+    if (cancel && !confirm('Отменить запланированный отпуск?')) return;
+    if (!cancel && this.eventForm.kind==='Увольнение' && !confirm('Оформить увольнение и освободить ставку?')) return;
+    this.error = this.eventMessage = '';
+    this.busy = true;
+    const event = cancel ? {...this.blankEvent('Отмена'),eventId:cancel.id} : this.eventForm;
+    this.http.post<Card>(this.url+'/'+c.id+'/events',{...event,version:c.version},this.options)
+      .subscribe({error:this.fail,next:data=>{
+        this.busy = false;
+        this.card = data;
+        this.eventMessage = cancel ? 'Отпуск отменён' : 'Событие сохранено';
+        this.eventForm = this.blankEvent();
+        this.load();
+        this.http.get<Schedule>(staffingUrl,this.options).subscribe({error:this.fail,next:s=>this.schedule=s});
+      }});
+  }
+
+  sickCount(c:Card) { return c.events.filter(x=>x.kind==='Больничный').length; }
+
   open(id?:string) {
+    this.eventMessage = '';
     this.http.get<Schedule>(staffingUrl,this.options).subscribe({error:this.fail,next:data=>this.schedule=data});
     this.notice = this.error = '';
     this.mode = id ? 'view' : 'edit';
     if (!id) {
-      this.card = {jobId:'',rate:1,fullName:'',number:'',position:'',department:'',email:'',phone:'',passport:'',
+      this.card = {events:[],jobId:'',rate:1,fullName:'',number:'',position:'',department:'',email:'',phone:'',passport:'',
         snils:'',inn:'',status:'Работает',birthDate:'',hireDate:'',salary:0,version:0,history:[]};
       return;
     }
     this.busy = true;
     this.http.get<Card>(this.url+'/'+id,this.options).subscribe({error:this.fail,next: data=>{
       this.card = data;
+      this.eventForm = this.blankEvent(data.hireDate ? "Отпуск" : "Приём");
       this.busy = false;
     }});
   }
@@ -133,7 +183,7 @@ export class HrDashboardComponent implements OnInit {
     this.busy = true;
     const deleting = this.mode === 'delete';
     const path = this.url+'/'+c.id;
-    const body = {...c,history:[]};
+    const body = {...c,events:[],history:[]};
     const request = deleting ? this.http.delete(path+'?version='+c.version,this.options) :
       c.id ? this.http.put(path,body,this.options) : this.http.post(this.url,body,this.options);
     request.subscribe({error:this.fail,next:()=>{

@@ -24,7 +24,12 @@ public class Employee
     public string BirthDate { get; set; } = "";
     public string Status { get; set; } = "Работает";
     public int Version { get; set; }
+    public List<WorkEvent> Events { get; set; } = [];
     public List<StaffChange> History { get; set; } = [];
 }
 
 public record StaffChange(DateTime At, string Author, string Fields);
+
+public record WorkEvent(string Id, string Kind, string Start, string End, string Note,
+    string Department, string Position, decimal Rate, decimal Salary, string Author,
+    string Previous, bool Cancelled = false);

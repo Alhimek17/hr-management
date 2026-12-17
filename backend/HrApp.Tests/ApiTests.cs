@@ -225,7 +225,7 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
         var pos = jobs+"/"+job.Id;
         var unit = departments+"/"+dept.Id;
         Assert.Equal(HttpStatusCode.Conflict,(await client.DeleteAsync(unit)).StatusCode);
-        var data = new Employee { FullName="Павел Орлов",JobId=job.Id,Rate=0.5m, Salary=99 };
+        var data = new Employee { FullName="Павел Орлов",HireDate="2024-01-01",JobId=job.Id,Rate=0.5m, Salary=99 };
         var created = (await (await client.PostAsJsonAsync(Staff,data)).EnsureSuccessStatusCode()
             .Content.ReadFromJsonAsync<Employee>())!;
         Assert.Equal(25500m,created.Salary);
@@ -241,13 +241,77 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
         Assert.Equal("Эксперт",saved.Position);
         Assert.Equal("Архивный отдел",saved.Department);
         Assert.Equal(3,saved.History.Count);
-        saved.Status="Уволен";
-        (await client.PutAsJsonAsync(path,saved)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(path+"/events", new {version=saved.Version,kind="Увольнение",start="2025-01-01",note="По заявлению"})).EnsureSuccessStatusCode();
         var next = (await (await client.PostAsJsonAsync(Staff,data)).EnsureSuccessStatusCode()
             .Content.ReadFromJsonAsync<Employee>())!;
         (await client.DeleteAsync(Staff+"/"+next.Id)).EnsureSuccessStatusCode();
         (await client.DeleteAsync(path)).EnsureSuccessStatusCode();
         (await client.DeleteAsync(pos)).EnsureSuccessStatusCode();
         (await client.DeleteAsync(unit)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task EmploymentTimeline()
+    {
+        await SignIn("HR");
+        var person = new Employee { FullName="Иван Петров",Department="Цех",Position="Мастер",Salary=41000 };
+        var e = (await (await client.PostAsJsonAsync(Staff,person)).EnsureSuccessStatusCode()
+            .Content.ReadFromJsonAsync<Employee>())!;
+        var endpoint = Staff+"/"+e.Id+"/events";
+        Task<HttpResponseMessage> Add(string kind,string start,string end="",string note="",string eventId="") =>
+            client.PostAsJsonAsync(endpoint,new {version=e.Version,kind,start,end,note,eventId});
+        async Task<Employee> Read(Task<HttpResponseMessage> task) =>
+            (await (await task).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Employee>())!;
+        Assert.Equal(HttpStatusCode.BadRequest,(await Add("Отпуск","2024-01-01","2024-01-04")).StatusCode);
+        e = await Read(Add("Приём","2024-01-01"));
+        Assert.Equal(HttpStatusCode.BadRequest,(await Add("Приём","2024-01-02")).StatusCode);
+        e = await Read(Add("Отпуск","2024-02-28","2024-03-01"));
+        Assert.Equal(HttpStatusCode.BadRequest,(await Add("Больничный","2024-03-01","2024-03-05","123")).StatusCode);
+        e = await Read(Add("Больничный","2024-03-02","2024-03-05","123"));
+        Assert.Equal(HttpStatusCode.Conflict,(await Add("Больничный","2024-04-02","2024-04-05","123")).StatusCode);
+        e = await Read(Add("Отпуск","2099-01-01","2099-01-10"));
+        Assert.Equal(HttpStatusCode.BadRequest,(await Add("Увольнение","2025-01-01",note:"Заявление")).StatusCode);
+        e = await Read(Add("Отмена","",eventId:e.Events.Last().Id));
+        Assert.True(e.Events.Last().Cancelled);
+        Assert.Equal(HttpStatusCode.BadRequest,(await Add("Увольнение","2025-01-01")).StatusCode);
+        e = await Read(Add("Увольнение","2025-01-01",note:"Заявление"));
+        Assert.Equal("Уволен",e.Status);
+        Assert.Equal("Заявление",e.Events.Last().Note);
+        Assert.Equal(HttpStatusCode.BadRequest,(await Add("Отпуск","2025-01-02","2025-01-05")).StatusCode);
+    }
+
+    [Fact]
+    public async Task TransferPreservesAssignment()
+    {
+        await SignIn("HR");
+        var db = host.Services.GetRequiredService<Staffing>();
+        var division = new Division("test-dept","Сервис");
+        await db.Departments.InsertOneAsync(division);
+        await db.Jobs.InsertOneAsync(new Job("test-job",division.Id,"Техник",60000,1));
+        var data = new Employee { FullName="Пётр Смирнов",Department="Цех",Position="Мастер",HireDate="2024-01-01" };
+        var e = (await (await client.PostAsJsonAsync(Staff,data)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Employee>())!;
+        var path = Staff+"/"+e.Id+"/events";
+        e.Position="Начальник";
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.PutAsJsonAsync(Staff+"/"+e.Id,e)).StatusCode);
+        var form = new {version=e.Version,kind="Перевод",start="2024-03-01",jobId="test-job",rate=0.5m};
+        var saved = (await (await client.PostAsJsonAsync(path,form)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<Employee>())!;
+        Assert.Equal(30000m,saved.Salary);
+        Assert.Equal("Сервис",saved.Department);
+        Assert.Contains("Мастер",saved.Events.Last().Previous);
+        Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync(path,form)).StatusCode);
+        saved.Events.Clear();
+        saved.Phone="+79001234567";
+        (await client.PutAsJsonAsync(Staff+"/"+e.Id,saved)).EnsureSuccessStatusCode();
+        Assert.Equal(2,(await client.GetFromJsonAsync<Employee>(Staff+"/"+e.Id))!.Events.Count);
+    }
+
+    [Theory]
+    [InlineData("Manager")]
+    [InlineData("Employee")]
+    public async Task RestrictedPersonnelEvents(string role)
+    {
+        await SignIn(role);
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsJsonAsync(Staff+"/123/events",
+            new {version=1,kind="Приём",start="2024-01-01"})).StatusCode);
     }
 }

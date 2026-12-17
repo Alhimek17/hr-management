@@ -19,7 +19,7 @@ public class EmployeeService
     public async Task<List<Employee>> GetAll() =>
         await _employees.Find(_ => true).Project<Employee>(Builders<Employee>.Projection
             .Exclude(e => e.Passport).Exclude(e => e.Snils).Exclude(e => e.Inn)
-            .Exclude(e => e.History).Exclude(e => e.BirthDate).Exclude(e => e.Phone)).ToListAsync();
+            .Exclude(e => e.Events).Exclude(e => e.History).Exclude(e => e.BirthDate).Exclude(e => e.Phone)).ToListAsync();
 
     public async Task<Employee?> GetById(string id) =>
         await _employees.Find(e => e.Id == id).FirstOrDefaultAsync();
