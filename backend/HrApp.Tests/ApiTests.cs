@@ -1,0 +1,104 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
+using HrApp.Api.Models;
+
+namespace HrApp.Tests;
+
+// Each run gets a separate database on a local test instance.
+public class LabHost : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        int port = int.Parse(Environment.GetEnvironmentVariable("LAB_MONGO_PORT") ?? "27017");
+        builder.UseSetting("MongoDb:ConnectionString", $"mongodb://127.0.0.1:{port}/?serverSelectionTimeoutMS=4000");
+        builder.UseSetting("MongoDb:DatabaseName", "lab7_" + Guid.NewGuid().ToString("N"));
+    }
+}
+
+public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
+{
+    readonly HttpClient client = host.CreateClient();
+    readonly string username = "lab" + Guid.NewGuid().ToString("N");
+    const string Password = "sample-2026";
+    const string Staff = "/api/Employees";
+    record Session(string Token, string Role);
+    public void Dispose() => client.Dispose();
+
+    Task<HttpResponseMessage> Register(string? role) =>
+        client.PostAsJsonAsync("/api/auth/register", new { username, password = Password, role });
+    Task<HttpResponseMessage> Login(string password) =>
+        client.PostAsJsonAsync("/api/auth/login", new { username, password });
+
+    async Task SignIn(string? role)
+    {
+        Assert.Equal(HttpStatusCode.OK, (await Register(role)).StatusCode);
+        var response = await Login(Password);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var session = await response.Content.ReadFromJsonAsync<Session>();
+        Assert.NotNull(session);
+        Assert.Equal(role ?? "Employee", session.Role);
+        Assert.False(string.IsNullOrWhiteSpace(session.Token));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.Token);
+    }
+
+    [Fact]
+    public async Task DuplicateRegistration()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await Register(null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Register(null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task InvalidPassword()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await Register(null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login("incorrect")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AnonymousAccess()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Staff)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Manager")]
+    [InlineData("Employee")]
+    public async Task RestrictedRole(string? role)
+    {
+        await SignIn(role);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Staff)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(Staff, new Employee())).StatusCode);
+    }
+
+    [Fact]
+    public async Task EmployeeLifecycle()
+    {
+        await SignIn("HR");
+        var person = new Employee { FullName = "Петров Пётр", Position = "Инженер",
+                                    Department = "ИТ", Salary = 65000 };
+        var created = await client.PostAsJsonAsync(Staff, person);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var item = await created.Content.ReadFromJsonAsync<Employee>();
+        Assert.NotNull(item);
+        Assert.False(string.IsNullOrEmpty(item.Id));
+        string path = Staff + "/" + item.Id;
+        Assert.EndsWith(path, created.Headers.Location?.ToString());
+        var list = await client.GetFromJsonAsync<Employee[]>(Staff);
+        Assert.Contains(list!, e => e.Id == item.Id && e.FullName == person.FullName);
+        var saved = await client.GetFromJsonAsync<Employee>(path);
+        Assert.NotNull(saved);
+        Assert.Equal(person.Department, saved.Department);
+        Assert.Equal(person.Position, saved.Position);
+        Assert.Equal(person.Salary, saved.Salary);
+        saved.Salary = 72000;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(path, saved)).StatusCode);
+        Assert.Equal(72000m, (await client.GetFromJsonAsync<Employee>(path))!.Salary);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
+    }
+}

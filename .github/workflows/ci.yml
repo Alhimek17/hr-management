@@ -1,78 +1,66 @@
-name: CI - quality-test-build-metrics
-
+name: CI - HR tests and metrics
 on:
   push:
-    branches: [main, develop, 'feature/**', 'fix/**', 'release/**']
   pull_request:
-    branches: [main, develop]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   quality-test-build-metrics:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+    env:
+      LAB_MONGO_PORT: '27017'
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Mark pipeline start
-        run: python3 -c "import time,pathlib;pathlib.Path('test-metrics/.pipeline-start').write_text(str(time.time()))"
-
-      # ---------- Frontend ----------
+      - run: python3 -c "import time,pathlib;pathlib.Path('test-metrics/.pipeline-start').write_text(str(time.time()))"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Install frontend deps
-        working-directory: frontend
-        run: npm ci
-
-      - name: ESLint
-        working-directory: frontend
-        run: npx eslint "src/**/*.{ts,html}" --format json --output-file eslint-report.json || true
-
-      - name: Frontend tests + coverage
-        working-directory: frontend
-        run: npx ng test --watch=false --browsers=ChromeHeadless --code-coverage
-
-      - name: Build frontend
-        working-directory: frontend
-        run: npm run build
-
-      # ---------- Backend ----------
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-
-      - name: Restore backend
-        run: dotnet restore backend/HrApp.slnx
-
-      - name: Backend tests + coverage
-        run: |
-          dotnet test backend/HrApp.slnx \
-            --collect:"XPlat Code Coverage" \
-            --logger "trx;LogFileName=test-results.trx" \
-            --results-directory ./TestResults
-
-      - name: Publish backend
-        run: dotnet publish backend/HrApp.Api/HrApp.Api.csproj -c Release -o ./publish
-
-      # ---------- Metrics ----------
-      - name: Collect metrics
-        run: python3 test-metrics/collect_metrics.py
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-python@v5
         with:
-          name: ci-artifacts
+          python-version: '3.12'
+      - run: npm ci --prefix frontend
+      - run: python -m pip install -r lab7/requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: ESLint
+        working-directory: frontend
+        continue-on-error: true
+        run: npx eslint "src/**/*.{ts,html}" --format json --output-file eslint-report.json
+      - name: xUnit, Jasmine, Playwright and HTML report
+        run: python lab7/run.py
+      - name: Collect metrics
+        if: always() && hashFiles('reports/*/lab.trx') != ''
+        run: |
+          mkdir -p TestResults
+          cp -r reports/*/angular frontend/coverage
+          cp reports/*/lab.trx reports/*/*/coverage.cobertura.xml TestResults/
+          python test-metrics/collect_metrics.py
+      - run: npm run build --prefix frontend
+      - run: dotnet publish backend/HrApp.Api/HrApp.Api.csproj -c Release -o ./publish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hr-lab7
           path: |
+            reports
             frontend/dist
             publish
-            frontend/coverage
-            TestResults
             frontend/eslint-report.json
             metrics.json
             metrics-report.md
-
 
   deploy:
     needs: quality-test-build-metrics

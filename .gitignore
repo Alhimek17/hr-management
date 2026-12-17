@@ -1,0 +1,12 @@
+node_modules/
+.angular/
+bin/
+obj/
+dist/
+reports/
+coverage/
+TestResults/
+__pycache__/
+.venv/
+.vs/
+publish/
