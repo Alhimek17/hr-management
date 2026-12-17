@@ -16,8 +16,7 @@ import { Employee } from '../models/api.models';
         <div class="logo">HR System</div>
         <nav class="nav-menu">
           <a class="nav-item active">👥 Сотрудники</a>
-          <a class="nav-item">📋 Штатное расписание</a>
-          <a class="nav-item">📄 Приказы</a>
+          <a class="nav-item" href="/profile">Мой профиль</a>
         </nav>
         <div class="user-profile">
           <div class="avatar">A</div>
@@ -234,7 +233,7 @@ export class HrDashboardComponent implements OnInit {
     }).subscribe({
       next: (data: Employee[]) => this.employees = data,
       error: (err: HttpErrorResponse) => {
-        if (err.status === 403) this.router.navigate(['/login']);
+        if (err.status === 401 || err.status === 403) this.logout();
       }
     });
   }

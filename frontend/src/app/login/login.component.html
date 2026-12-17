@@ -1,1 +1,26 @@
-<p>login works!</p>
+<div class="account"><main class="signin">
+  <header><strong>HR MANAGEMENT</strong> Отдел кадров</header>
+  <section>
+    <h1>{{mode === 'login' ? 'Вход в систему' : titles[mode]}}</h1>
+    <p role="status" [class.error]="error">{{message}}</p>
+    <form (ngSubmit)="submit()">
+      @if (mode === 'register') {
+        <label>ФИО<input name="name" autocomplete="name" maxlength="120" [(ngModel)]="fullName"></label>
+      }
+      @if (mode !== 'reset') {
+        <label>Email<input name="email" type="email" autocomplete="username" [(ngModel)]="username"></label>
+      }
+      @if (mode !== 'forgot') {
+        <label>Пароль<input name="password" type="password" [autocomplete]="mode === 'login' ? 'current-password' : 'new-password'" [(ngModel)]="password"></label>
+        @if (mode !== 'login') { <p>От 8 символов до 72 байт</p> }
+      }
+      <button class="primary" [disabled]="busy">{{titles[mode]}}</button>
+    </form>
+    <div class="line">
+      @if (mode === 'login') {
+        <button [disabled]="busy" (click)="switchTo('register')">Регистрация</button>
+        <button [disabled]="busy" (click)="switchTo('forgot')">Забыли пароль?</button>
+      } @else { <button [disabled]="busy" (click)="switchTo('login')">Вернуться ко входу</button> }
+    </div>
+  </section>
+</main></div>

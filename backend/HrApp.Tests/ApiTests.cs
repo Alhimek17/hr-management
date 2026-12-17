@@ -1,3 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
+using MongoDB.Driver;
+using HrApp.Api.Services;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -7,7 +10,6 @@ using HrApp.Api.Models;
 
 namespace HrApp.Tests;
 
-// Each run gets a separate database on a local test instance.
 public class LabHost : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -21,7 +23,7 @@ public class LabHost : WebApplicationFactory<Program>
 public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
 {
     readonly HttpClient client = host.CreateClient();
-    readonly string username = "lab" + Guid.NewGuid().ToString("N");
+    readonly string username = "lab" + Guid.NewGuid().ToString("N") + "@example.test";
     const string Password = "sample-2026";
     const string Staff = "/api/Employees";
     record Session(string Token, string Role);
@@ -34,7 +36,9 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
 
     async Task SignIn(string? role)
     {
-        Assert.Equal(HttpStatusCode.OK, (await Register(role)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Register(null)).StatusCode);
+        if (role != null) await host.Services.GetRequiredService<UserService>().Users.UpdateOneAsync(
+            u => u.Username == username, Builders<User>.Update.Set(u => u.Role, role));
         var response = await Login(Password);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var session = await response.Content.ReadFromJsonAsync<Session>();
@@ -100,5 +104,58 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
         Assert.Equal(72000m, (await client.GetFromJsonAsync<Employee>(path))!.Salary);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("HR")]
+    [InlineData("Manager")]
+    public async Task RejectElevatedRegistration(string role) =>
+        Assert.Equal(HttpStatusCode.BadRequest, (await Register(role)).StatusCode);
+
+    [Fact]
+    public async Task PasswordRevokesSession()
+    {
+        await SignIn(null);
+        var change = await client.PutAsJsonAsync("/api/auth/password", new { current = Password, password = "Next-password" });
+        Assert.Equal(HttpStatusCode.OK, change.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Login("Next-password")).StatusCode);
+    }
+
+    [Fact]
+    public async Task EmployeeCannotAssignRoles()
+    {
+        await SignIn(null);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/auth/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/auth/users/123",
+            new { role = "Manager", department = "ИТ" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/auth/team")).StatusCode);
+    }
+
+    [Fact]
+    public async Task TeamIsLimitedToDepartmentAndPublicFields()
+    {
+        await SignIn("Manager");
+        var db = host.Services.GetRequiredService<UserService>();
+        await db.Users.UpdateOneAsync(u => u.Username == username,
+            Builders<User>.Update.Set(u => u.Department, username));
+        var people = db.Db.GetCollection<Employee>("employees");
+        await people.InsertManyAsync(new[] {
+            new Employee { FullName = "Visible", Department = username, Salary = 50000 },
+            new Employee { FullName = "Hidden", Department = "Other" }
+        });
+        var json = await client.GetStringAsync("/api/auth/team");
+        Assert.Contains("Visible", json);
+        Assert.DoesNotContain("Hidden", json);
+        Assert.DoesNotContain("salary", json);
+    }
+
+    [Fact]
+    public async Task InvalidProfilePhoneIsRejected()
+    {
+        await SignIn(null);
+        var response = await client.PutAsJsonAsync("/api/auth/me", new { fullName = "Иван", phone = "abc" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

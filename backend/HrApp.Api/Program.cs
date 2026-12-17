@@ -8,13 +8,27 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddSingleton<UserService>();
+builder.Services.AddSingleton<ResetMail>();
 builder.Services.AddSingleton<EmployeeService>();
 
 // JWT
-var jwtKey = builder.Configuration["Jwt:SecretKey"]!;
+var jwtKey = builder.Configuration["Jwt:SecretKey"] ??=
+    Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal!;
+                var id = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                var users = context.HttpContext.RequestServices.GetRequiredService<UserService>();
+                var user = id == null ? null : await users.ById(id);
+                if (user == null || principal.FindFirst("stamp")?.Value != user.Stamp || !principal.IsInRole(user.Role))
+                    context.Fail("Session expired");
+            }
+        };
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -71,6 +85,10 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 var app = builder.Build();
+
+if (app.Configuration["Bootstrap:Email"] is string email &&
+    app.Configuration["Bootstrap:Password"] is string password)
+    await app.Services.GetRequiredService<UserService>().Bootstrap(email, password);
 
 if (app.Environment.IsDevelopment())
 {

@@ -1,0 +1,45 @@
+<div class="account"><main>
+  <header><strong>HR MANAGEMENT</strong>
+    @if (me?.role === 'HR') { <a href="/hr-dashboard">Сотрудники</a> }
+    <button (click)="logout()">Выйти</button>
+  </header>
+  <p role="status" [class.error]="failed">{{message}}</p>
+  @if (me; as user) {
+    <section>
+      <h1>Мой профиль</h1>
+      <p>{{user.username}} · {{roles[user.role]}} {{user.department}}</p>
+      <div class="line">
+        <label>ФИО<input [(ngModel)]="user.fullName" maxlength="120"></label>
+        <label>Телефон<input type="tel" placeholder="+79001234567" [(ngModel)]="user.phone"></label>
+      </div>
+      <button class="primary" (click)="save('me',{fullName:user.fullName,phone:user.phone})">Сохранить профиль</button>
+    </section>
+    @if (user.role === 'HR') {
+      <section><h2>Права доступа</h2>
+        @for (item of users; track item.id) {
+          <article>{{item.username}} · {{item.fullName}}
+            <div class="line">
+              <label>Роль<select [(ngModel)]="item.role"><option value="Employee">Сотрудник</option><option value="Manager">Руководитель</option></select></label>
+              <label>Отдел<input [(ngModel)]="item.department"></label>
+              <button (click)="save('users/'+item.id,{role:item.role,department:item.department})">Назначить</button>
+            </div>
+          </article>
+        } @empty { <p>Пока нет зарегистрированных сотрудников.</p> }
+      </section>
+    }
+    @if (user.role === 'Manager') {
+      <section><h2>Мой отдел · {{user.department}}</h2>
+        @for (person of team; track $index) { <article>{{person.fullName}} · {{person.position}}</article> }
+        @empty { <p>В этом отделе пока нет сотрудников.</p> }
+      </section>
+    }
+    <section><h2>Смена пароля</h2>
+      <p>От 8 символов до 72 байт. После смены пароля войдите заново.</p>
+      <div class="line">
+        <label>Текущий пароль<input type="password" [(ngModel)]="current"></label>
+        <label>Новый пароль<input type="password" [(ngModel)]="password"></label>
+      </div>
+      <button (click)="save('password',{current,password})">Сменить пароль</button>
+    </section>
+  }
+</main></div>

@@ -82,7 +82,7 @@ class Angular(SimpleHTTPRequestHandler):
     def __init__(self,*args):
         super().__init__(*args,directory=str(root/'frontend/dist/hr-app/browser'))
     def do_GET(self):
-        if self.path in ['/login','/hr-dashboard']: self.path='/index.html'
+        if self.path in ['/login','/hr-dashboard','/profile']: self.path='/index.html'
         super().do_GET()
     def log_message(self,*args): pass
 
@@ -94,6 +94,9 @@ def browser():
         Thread(target=web.serve_forever,daemon=True).start()
         stack.callback(web.shutdown)
         with socket.socket() as check: check.bind(('127.0.0.1',5056))
+        os.environ.update(Bootstrap__Email='hr@example.test', Bootstrap__Password='Test-only-123',
+                          ASPNETCORE_ENVIRONMENT='Development', Smtp__Host='',
+                          MailFolder=stack.enter_context(TemporaryDirectory()))
         proc = launch(stack,'dotnet','bin/Debug/net10.0/HrApp.Api.dll','--urls',
                       'http://127.0.0.1:5056',cwd='backend/HrApp.Api')
         wait(proc,5056)
