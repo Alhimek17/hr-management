@@ -48,43 +48,49 @@ jobs:
           cp -r reports/*/angular frontend/coverage
           cp reports/*/lab.trx reports/*/*/coverage.cobertura.xml TestResults/
           python test-metrics/collect_metrics.py
-      - run: npm run build --prefix frontend
-      - run: dotnet publish backend/HrApp.Api/HrApp.Api.csproj -c Release -o ./publish
-      - uses: actions/upload-artifact@v4
+      - name: Test summary
         if: always()
-        with:
-          name: hr-lab7
-          path: |
-            reports
-            frontend/dist
-            publish
-            frontend/eslint-report.json
-            metrics.json
-            metrics-report.md
-
-  deploy:
-    needs: quality-test-build-metrics
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          
-      - name: Install frontend deps
-        working-directory: frontend
-        run: npm ci
-        
-      - name: Build frontend for Pages
-        working-directory: frontend
-        run: npm run build -- --base-href /hr-management/
-        
-      - name: Deploy to GitHub Pages
-        uses: JamesIves/github-pages-deploy-action@v4
-        with:
-          folder: frontend/dist/hr-app/browser
-          branch: gh-pages
+        shell: bash
+        run: |
+          python - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          from pathlib import Path
+          print("## Результаты тестирования HR Management\n")
+          report = max(Path("reports").glob("*/results.json"), default=None)
+          if not report:
+              print("⚠️ Отчёт не сформирован. Проверьте журнал запуска тестов.")
+              raise SystemExit(0)
+          data = json.loads(report.read_text(encoding="utf-8"))
+          tests = data["tests"]
+          groups = {
+              "Модульные · xUnit": [],
+              "Интеграционные · xUnit": [],
+              "Компоненты и маршруты · Jasmine": [],
+              "Пользовательские · Playwright": [],
+          }
+          labels = list(groups)
+          for suite, name, status in tests:
+              if suite == "xUnit":
+                  label = labels[0 if "EmployeeNumberValidatorTests" in name else 1]
+              else:
+                  label = {"Jasmine": labels[2], "Playwright": labels[3]}.get(suite, suite)
+              groups.setdefault(label, []).append(status)
+          if data.get("errors") or any(not values for values in groups.values()):
+              print("⚠️ Неполный прогон. В итоге учтены только полученные результаты.\n")
+          print("| Вид тестирования | Всего | Пройдено | Ошибки | Пропущено |")
+          print("|:---|---:|---:|---:|---:|")
+          groups["**Итого**"] = [s for _, _, s in tests]
+          for label, values in groups.items():
+              n = len(values)
+              passed = values.count("Passed")
+              skipped = sum(s in ("Skipped", "NotExecuted") for s in values)
+              print(f"| {label} | {n} | {passed} | {n-passed-skipped} | {skipped} |")
+          if data.get("coverage"):
+              print("\n### Покрытие строк\n")
+              for line in data["coverage"]:
+                  print("- " + line)
+          metrics = Path("metrics-report.md")
+          if metrics.is_file():
+              print("\n<details><summary>Метрики проекта</summary>\n")
+              print(metrics.read_text(encoding="utf-8"))
+              print("\n</details>")
