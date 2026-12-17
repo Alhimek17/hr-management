@@ -1,5 +1,5 @@
 <div class="account"><main>
-<header><strong>HR MANAGEMENT</strong><a href="/exchange">Импорт и экспорт</a><a href="/orders">Приказы</a><a href="/staffing">Штатное расписание</a><a href="/profile">Мой профиль</a>
+<header><strong>HR MANAGEMENT</strong><a href="/analytics">Аналитика</a><a href="/exchange">Импорт и экспорт</a><a href="/orders">Приказы</a><a href="/staffing">Штатное расписание</a><a href="/profile">Мой профиль</a>
 <button title="Выйти" (click)="logout()">Выйти</button></header>
 <p role="status" [class.error]="error">{{error || notice}}</p>
 @if (card; as c) {
@@ -17,6 +17,8 @@
 <div class="grid">
 <label>ФИО *<input name="name" required minlength="2" maxlength="120" [(ngModel)]="c.fullName"></label>
 <label>Дата рождения<input type="date" name="birth" [(ngModel)]="c.birthDate"></label>
+<label>Пол<select name="gender" [(ngModel)]="c.gender"><option value="">Не указан</option><option>Мужской</option><option>Женский</option></select></label>
+<label>Кадровый резерв<select name="reserve" [(ngModel)]="c.reserve"><option [ngValue]="false">Нет</option><option [ngValue]="true">Да</option></select></label>
 <label>Табельный номер<input placeholder="Автоматически" pattern="[1-9][0-9]{3,7}" name="number" [(ngModel)]="c.number"></label>
 </div>
 </fieldset>

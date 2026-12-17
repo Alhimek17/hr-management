@@ -1,0 +1,73 @@
+<div class="account"><main>
+<header><strong>HR MANAGEMENT</strong><a href="/hr-dashboard">Сотрудники</a><a href="/profile">Мой профиль</a></header>
+<h1>Аналитика персонала</h1>
+<form ngNativeValidate class="line" (ngSubmit)="load()">
+<label>Начало периода<input type="date" name="from" [max]="today" required [disabled]="busy" [(ngModel)]="from" (ngModelChange)="report=undefined"></label>
+<label>Конец периода<input type="date" name="to" [min]="from" [max]="today" required [disabled]="busy" [(ngModel)]="to" (ngModelChange)="report=undefined"></label>
+<button class="primary" [disabled]="busy">Сформировать отчёт</button>
+@if (report; as r) {
+<button type="button" [disabled]="busy" (click)="download(r,'pdf')">Скачать PDF</button>
+<button type="button" [disabled]="busy" (click)="download(r,'xlsx')">Скачать Excel</button>
+}
+</form>
+<p role="alert">{{error}}</p>
+@if (busy) {<p>Готовим отчёт…</p>}
+@if (report; as r) {
+<div class="stats">
+<div>Среднесписочная численность<b>{{r.average}}</b></div>
+<div>Текучесть<b>{{r.turnover===null?'—':r.turnover+' %'}}</b></div>
+<div>Принято<b>{{r.hired}}</b></div>
+<div>Уволено<b>{{r.left}}</b></div>
+<div>На конец периода<b>{{r.active}}</b></div>
+</div>
+@if (r.excluded) {<p class="warning">Исключено из расчёта из-за отсутствующих или некорректных дат приёма и увольнения · {{r.excluded}}</p>}
+<section>
+<div class="line"><h2>Движение персонала</h2><strong>● Приёмы　<span>● Увольнения</span></strong></div>
+<div class="scroll">
+<svg viewBox="0 0 820 228" role="img" aria-label="Приёмы и увольнения по месяцам" [style.min-width.px]="560">
+@for (tick of [0,peak];track tick) {
+<line x1="50" x2="770" [attr.y1]="y(tick)" [attr.y2]="y(tick)" stroke="#d6e0ea"/>
+<text x="35" [attr.y]="y(tick)+4" text-anchor="end">{{tick}}</text>
+}
+@for (key of series;track key) {
+<g [attr.stroke]="key==='hired'?'#1460bf':'#be4d24'">
+<polyline [attr.points]="points(r.trend,key)" fill="none" stroke-width="3" [attr.stroke-dasharray]="key==='left'?'7 5':null"/>
+@for (point of r.trend;track point.month;let i=$index) {
+<circle [attr.cx]="x(i,r.trend.length)" [attr.cy]="y(point[key])" [attr.r]="key==='hired'?5:3" fill="white" stroke-width="2">
+<title>{{point.month}} · принято {{point.hired}}, уволено {{point.left}}</title></circle>
+}
+</g>
+}
+@for (point of r.trend;track point.month;let i=$index) {
+@if (r.trend.length<=10 || i===0 || $last) {
+<text [attr.x]="x(i,r.trend.length)" y="218" text-anchor="middle">{{point.month}}</text>
+}
+}
+</svg></div>
+<details><summary>Данные по месяцам</summary>
+<table><thead><tr><th>Месяц</th><th>Принято</th><th>Уволено</th></tr></thead>
+<tbody>@for (p of r.trend;track p.month) {<tr><td>{{p.month}}</td><td>{{p.hired}}</td><td>{{p.left}}</td></tr>}</tbody></table>
+</details>
+</section>
+<h2>Состав на конец периода</h2>
+<div class="groups">
+@for (group of r.groups;track group.title) {
+<section><h3>{{group.title}}</h3>
+@for (item of group.items;track item.name) {
+<div class="line"><span>{{item.name}}</span><b>{{item.count}}</b></div>
+<div class="track"><div [style.width.%]="100*item.count/r.active"></div></div>
+} @empty { <p>Нет сотрудников</p> }
+</section>
+}
+</div>
+<section><h2>Кадровый резерв на сегодня · {{r.reserve.length}}</h2>
+@for (person of r.reserve;track $index) { <article>{{person.name}} · {{person.department}} · {{person.position}}</article> }
+@empty { <p>Для включения в резерв выберите «Да» в карточке работающего сотрудника.</p> }
+</section>
+<details><summary>Как рассчитаны показатели</summary>
+<p>Средняя численность равна сумме человеко-дней, делённой на число календарных дней. Каждый сотрудник учитывается целиком, включая день увольнения. На конец дня уволенные уже исключены из состава.</p>
+<p>Текучесть равна числу всех увольнений, делённому на среднюю численность до округления, в процентах. При нулевой численности показатель не определён.</p>
+<p>Резерв показан по текущим отметкам в карточках. Для возрастных групп используется возраст на последний день периода.</p>
+</details>
+}
+</main></div>

@@ -1,3 +1,4 @@
+import { AnalyticsComponent } from './analytics.component';
 import { ExchangeComponent } from './exchange.component';
 import { OrdersComponent } from './orders.component';
 import { StaffingComponent } from './staffing.component';
@@ -14,6 +15,7 @@ export const routes: Routes = [
   { path: 'staffing', component: StaffingComponent, canActivate: [roleGuard(['HR'])] },
   { path: 'orders', component: OrdersComponent, canActivate: [roleGuard(['HR'])] },
   { path: 'exchange', component: ExchangeComponent, canActivate: [roleGuard(['HR'])] },
+  { path: 'analytics', component: AnalyticsComponent, canActivate: [roleGuard(['HR'])] },
   { 
     path: 'hr-dashboard', 
     component: HrDashboardComponent, 

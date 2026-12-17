@@ -257,12 +257,40 @@ def run(out, rows):
             download('Скачать ошибки CSV','errors.csv')
             page.screenshot(path=out/'exchange.png',full_page=True)
 
+        def analytics(page):
+            session = api.post('auth/login',data=dict(username='hr@example.test',password=password)).json()
+            headers={'Authorization':'Bearer '+session['token']}
+            for i,(name,dept,month,birth) in enumerate([
+                ('Виктор Орлов','ИТ',1,'1993-02-17'),('Ольга Громова','Снабжение',3,'1980-03-10'),
+                ('Лев Кузнецов','ИТ',3,'2002-04-04'),('Вера Миронова','Кадры',5,'1970-01-05'),
+                ('Антон Смирнов','Снабжение',6,'1985-06-20')]):
+                result=api.post('Employees',headers=headers,data=dict(fullName=name,department=dept,
+                    position='Специалист',salary=60000,hireDate=f'2024-{month:02}-01',birthDate=birth,
+                    gender='Мужской' if i%2==0 else 'Женский',reserve=i<2))
+                assert result.status==201
+            login(page,'HR')
+            page.get_by_text('Аналитика',exact=True).click()
+            page.get_by_label('Начало периода').fill('2024-01-01')
+            page.get_by_label('Конец периода').fill('2024-06-30')
+            page.get_by_text('Сформировать отчёт').click()
+            expect(page.locator('.stats b').nth(2)).to_have_text('6')
+            expect(page.locator('.stats b').nth(3)).to_have_text('1')
+            expect(page.locator('.stats b').last).to_have_text('5')
+            expect(page.locator('polyline')).to_have_count(2)
+            expect(page.locator('.groups section')).to_have_count(3)
+            expect(page.locator('article')).to_have_count(2)
+            page.screenshot(path=out/'analytics.png',full_page=True)
+            for label,ext in [('PDF','pdf'),('Excel','xlsx')]:
+                with page.expect_download() as download:
+                    page.get_by_text('Скачать '+label,exact=True).click()
+                download.value.save_as(out/('analytics.'+ext))
+
         for name,case in [('Гость и защищённый маршрут',guard),('Ошибка входа',wrong),
                           ('Ограничение для Employee',restricted),('Запись через API и таблица HR после перезагрузки',dashboard),
                           ('Выход и очистка сеанса',logout),('Регистрация и профиль',profile),
                           ('Отдел руководителя',manager),('Одноразовое восстановление',recovery),('Кадровая карточка и фильтры',staff),
                           ('Штатное расписание и полставки',schedule),('Трудовая деятельность',employment),('Архив и экспорт приказов',orders),
-                          ('Импорт, ошибки и выборочный экспорт',exchange)]:
+                          ('Импорт, ошибки и выборочный экспорт',exchange),('Аналитика и отчёты',analytics)]:
             page = browser.new_page(viewport={'width':1150,'height':530})
             try:
                 case(page)

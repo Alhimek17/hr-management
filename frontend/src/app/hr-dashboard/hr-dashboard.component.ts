@@ -16,7 +16,7 @@ interface Card extends Employee {
   events:WorkEvent[];
   jobId:string; rate:number;
   email:string; phone:string; number:string; passport:string; snils:string; inn:string;
-  birthDate:string; hireDate:string; status:string; version:number;
+  gender:string; reserve:boolean; birthDate:string; hireDate:string; status:string; version:number;
   history:{at:string;author:string;fields:string}[];
 }
 const defaults = {q:'',department:'',position:'',status:'',from:'',to:'',sort:'fullName',direction:1,page:1};
@@ -162,7 +162,7 @@ export class HrDashboardComponent implements OnInit {
     this.mode = id ? 'view' : 'edit';
     if (!id) {
       this.card = {events:[],jobId:'',rate:1,fullName:'',number:'',position:'',department:'',email:'',phone:'',passport:'',
-        snils:'',inn:'',status:'Работает',birthDate:'',hireDate:'',salary:0,version:0,history:[]};
+        snils:'',inn:'',status:'Работает',gender:'',reserve:false,birthDate:'',hireDate:'',salary:0,version:0,history:[]};
       return;
     }
     this.busy = true;

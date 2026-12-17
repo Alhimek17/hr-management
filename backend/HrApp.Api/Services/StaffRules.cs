@@ -14,6 +14,7 @@ public static class StaffRules
 
     public static string? Check(Employee e)
     {
+        if (e.Gender is not ("" or "Мужской" or "Женский")) return "Проверьте поле пола.";
         e.FullName = e.FullName.Trim();
         e.Position = e.Position.Trim();
         e.Department = e.Department.Trim();
@@ -45,6 +46,8 @@ public static class StaffRules
         var fields = new List<string>();
         if (a.JobId != b.JobId) fields.Add("Штатная позиция");
         if (a.Rate != b.Rate) fields.Add("Ставка");
+        if (a.Gender != b.Gender) fields.Add("Пол");
+        if (a.Reserve != b.Reserve) fields.Add("Кадровый резерв");
         if (a.FullName != b.FullName) fields.Add("ФИО");
         if (a.Number != b.Number) fields.Add("Табельный номер");
         if (a.Email != b.Email) fields.Add("Email");

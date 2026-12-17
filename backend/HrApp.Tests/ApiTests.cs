@@ -439,4 +439,23 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
         Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync(Staff+"/export/csv",
             new {ids=new[]{"123456789012345678901234"},fields=new[]{"History"}})).StatusCode);
     }
+
+    [Theory]
+    [InlineData("Manager")]
+    [InlineData("Employee")]
+    public async Task PrivateMetrics(string role)
+    {
+        await SignIn(role);
+        foreach(var format in new[]{"json","pdf","xlsx"})
+            Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync("/api/analytics?from=2024-01-01&to=2024-02-01&format="+format)).StatusCode);
+    }
+
+    [Fact]
+    public async Task AnalyticsValidation()
+    {
+        await SignIn("HR");
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.GetAsync("/api/analytics?from=2024-02-01&to=2024-01-01")).StatusCode);
+        var person=new Employee {FullName="Олег Орлов",Department="ИТ",Position="Инженер",Gender="Ошибка"};
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync(Staff,person)).StatusCode);
+    }
 }

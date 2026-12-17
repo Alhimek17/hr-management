@@ -22,6 +22,8 @@ public class Employee
     public string Inn { get; set; } = "";
     public string HireDate { get; set; } = "";
     public string BirthDate { get; set; } = "";
+    public string Gender { get; set; } = "";
+    public bool Reserve { get; set; }
     public string Status { get; set; } = "Работает";
     public int Version { get; set; }
     public List<WorkEvent> Events { get; set; } = [];
