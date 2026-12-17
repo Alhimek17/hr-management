@@ -229,11 +229,40 @@ def run(out, rows):
             page.emulate_media(media='screen')
             page.screenshot(path=out/'orders.png',full_page=True)
 
+        def exchange(page):
+            login(page,'HR')
+            page.get_by_text('Импорт и экспорт',exact=True).click()
+            def download(button,name):
+                with page.expect_download() as result:
+                    page.get_by_text(button,exact=True).click()
+                result.value.save_as(out/name)
+            download('Скачать шаблон','template.xlsx')
+            csv = ('Табельный номер;ФИО;Отдел;Должность;Оклад;Email\n'
+                   '812345;Ольга Синицына;Снабжение;Экономист;68000;demo@example.test\n'
+                   '812346;Иван Смирнов;Снабжение;Экономист;68000;ошибка\n')
+            page.locator('input[type=file]').set_input_files(dict(name='demo.csv',mimeType='text/csv',buffer=csv.encode()))
+            page.get_by_text('Проверить файл').click()
+            expect(page.get_by_role('status')).to_contain_text('1 из 2')
+            expect(page.get_by_text('Строка 3',exact=False)).to_be_visible()
+            page.get_by_text('Импортировать корректные строки').click()
+            expect(page.get_by_role('status')).to_contain_text('Добавлено карточек · 1')
+            page.get_by_label('Поиск по ФИО',exact=False).fill('Синицына')
+            page.get_by_label('Ольга Синицына',exact=False).check()
+            page.get_by_label('Оклад',exact=True).check()
+            download('Скачать выбранных','staff.xlsx')
+            page.get_by_label('Формат скачивания').select_option('csv')
+            download('Скачать выбранных','staff.csv')
+            content=(out/'staff.csv').read_text('utf-8-sig')
+            assert 'Ольга Синицына' in content and '68000' in content and 'Email' not in content
+            download('Скачать ошибки CSV','errors.csv')
+            page.screenshot(path=out/'exchange.png',full_page=True)
+
         for name,case in [('Гость и защищённый маршрут',guard),('Ошибка входа',wrong),
                           ('Ограничение для Employee',restricted),('Запись через API и таблица HR после перезагрузки',dashboard),
                           ('Выход и очистка сеанса',logout),('Регистрация и профиль',profile),
                           ('Отдел руководителя',manager),('Одноразовое восстановление',recovery),('Кадровая карточка и фильтры',staff),
-                          ('Штатное расписание и полставки',schedule),('Трудовая деятельность',employment),('Архив и экспорт приказов',orders)]:
+                          ('Штатное расписание и полставки',schedule),('Трудовая деятельность',employment),('Архив и экспорт приказов',orders),
+                          ('Импорт, ошибки и выборочный экспорт',exchange)]:
             page = browser.new_page(viewport={'width':1150,'height':530})
             try:
                 case(page)

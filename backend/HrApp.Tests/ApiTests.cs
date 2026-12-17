@@ -376,4 +376,67 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
         (await client.PostAsJsonAsync(path,new {version=leave.Version,kind="Отмена",start="",eventId=id})).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict,(await client.GetAsync("/api/orders/"+id+"/pdf")).StatusCode);
     }
+
+    private async Task<HttpResponseMessage> Upload(byte[] bytes,string ext,bool save)
+    {
+        using var form=new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(bytes),"file","people."+ext);
+        return await client.PostAsync(Staff+"/import?commit="+save,form);
+    }
+
+    private record ImportSummary(int Total,int Added,int Valid,EmployeesController.ProblemRow[] Errors);
+
+    [Theory]
+    [InlineData("csv","801001")]
+    [InlineData("xlsx","801002")]
+    public async Task StaffRoundTrip(string format,string number)
+    {
+        await SignIn("HR");
+        var person=new Employee { Number=number, FullName="Павел Орлов", Department="Склад; Запад",
+            Position="Мастер", Email="p@example.test", Salary=45000.50m, Passport="0123456789",
+            Phone="+79001234567",HireDate="2024-01-10" };
+        var file=StaffFiles.Write(format,StaffFiles.Fields[..12],[person,person, new Employee {Number="01"}]);
+        var preview=(await (await Upload(file,format,false)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ImportSummary>())!;
+        Assert.Equal(0,preview.Added);
+        Assert.Equal(1,preview.Valid);
+        Assert.Equal(3,preview.Total);
+        Assert.Equal(3,preview.Errors[0].Row);
+        var report=(await (await Upload(file,format,true)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ImportSummary>())!;
+        Assert.Equal(1,report.Added);
+        Assert.Equal(2,report.Errors.Length);
+        var again=(await (await Upload(file,format,true)).Content.ReadFromJsonAsync<ImportSummary>())!;
+        Assert.Equal(0,again.Added);
+        var stored=await host.Services.GetRequiredService<Staffing>().People.Find(e=>e.Number==number).SingleAsync();
+        Assert.Equal(person.Phone,stored.Phone);
+        Assert.Equal(person.Passport,stored.Passport);
+        Assert.Equal(person.Salary,stored.Salary);
+        Assert.Equal("Приём",stored.Events.Single().Kind);
+        var fields=StaffFiles.Fields[..5];
+        var result=await client.PostAsJsonAsync(Staff+"/export/"+format,new {ids=new[]{stored.Id},fields});
+        var rows=StaffFiles.Read(new MemoryStream(await result.EnsureSuccessStatusCode().Content.ReadAsByteArrayAsync()),format=="xlsx");
+        Assert.Equal(2,rows.Count);
+        Assert.Equal(fields,rows[0].Cells);
+        Assert.Equal(person.Department,rows[1].Cells[2]);
+        Assert.Equal(5,rows[1].Cells.Length);
+    }
+
+    [Theory]
+    [InlineData("Manager")]
+    [InlineData("Employee")]
+    public async Task ExchangeRequiresHR(string role)
+    {
+        await SignIn(role);
+        Assert.Equal(HttpStatusCode.Forbidden,(await Upload([1],"xlsx",true)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsJsonAsync(Staff+"/export/csv",new {ids=new[]{"123"},fields=new[]{"ФИО"}})).StatusCode);
+    }
+
+    [Fact]
+    public async Task RejectInvalidFilesAndFields()
+    {
+        await SignIn("HR");
+        Assert.Equal(HttpStatusCode.BadRequest,(await Upload([1,2],"xlsx",true)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await Upload("A,B\n1,2"u8.ToArray(),"csv",true)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync(Staff+"/export/csv",
+            new {ids=new[]{"123456789012345678901234"},fields=new[]{"History"}})).StatusCode);
+    }
 }
