@@ -94,3 +94,44 @@ jobs:
               print("\n<details><summary>Метрики проекта</summary>\n")
               print(metrics.read_text(encoding="utf-8"))
               print("\n</details>")
+          PY
+      - run: npm run build --prefix frontend
+      - run: dotnet publish backend/HrApp.Api/HrApp.Api.csproj -c Release -o ./publish
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hr-lab7
+          path: |
+            reports
+            frontend/dist
+            publish
+            frontend/eslint-report.json
+            metrics.json
+            metrics-report.md
+
+  deploy:
+    needs: quality-test-build-metrics
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci
+        
+      - name: Build frontend for Pages
+        working-directory: frontend
+        run: npm run build -- --base-href /hr-management/
+        
+      - name: Deploy to GitHub Pages
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: frontend/dist/hr-app/browser
+          branch: gh-pages
