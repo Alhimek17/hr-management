@@ -1,3 +1,5 @@
+using MongoDB.Driver;
+using MongoDB.Bson;
 using HrApp.Api.Models;
 using HrApp.Api.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -20,28 +22,56 @@ public class EmployeesController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> Get(string id)
     {
+        if (!ObjectId.TryParse(id, out _)) return BadRequest();
         var emp = await _service.GetById(id);
         return emp == null ? NotFound() : Ok(emp);
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(Employee emp)
-    {
-        await _service.Create(emp);
-        return CreatedAtAction(nameof(Get), new { id = emp.Id }, emp);
-    }
+    public Task<IActionResult> Create(Employee emp) => Save(null, emp);
 
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(string id, Employee emp)
+    public Task<IActionResult> Update(string id, Employee emp) => Save(id, emp);
+
+    private async Task<IActionResult> Save(string? id, Employee emp)
     {
-        await _service.Update(id, emp);
-        return NoContent();
+        Employee? old = null;
+        if (id != null)
+        {
+            if (!ObjectId.TryParse(id, out _)) return BadRequest();
+            old = await _service.GetById(id);
+            if (old == null) return NotFound();
+            if (old.Version != emp.Version) return Conflict("Карточка изменилась. Откройте её заново.");
+        }
+        emp.Id = id;
+        if (emp.Number == "") emp.Number = old?.Number is { Length: > 0 } number ? number :
+            System.Security.Cryptography.RandomNumberGenerator.GetInt32(10000000, 100000000).ToString();
+        if (StaffRules.Check(emp) is string message) return BadRequest(message);
+        var changes = old == null ? "Создание карточки" : StaffRules.Changes(old, emp);
+        if (changes == "") return NoContent();
+        emp.History = old?.History ?? [];
+        emp.History.Add(new StaffChange(DateTime.UtcNow, User.Identity!.Name!, changes));
+        emp.Version = (old?.Version ?? 0) + 1;
+        try
+        {
+            if (old == null)
+            {
+                await _service.Create(emp);
+                return CreatedAtAction(nameof(Get), new { id = emp.Id }, emp);
+            }
+            return await _service.Update(emp, old.Version) ? NoContent() : Conflict("Откройте карточку заново.");
+        }
+        catch (MongoWriteException ex) when (ex.WriteError.Code == 11000)
+        {
+            return Conflict("Этот табельный номер уже занят.");
+        }
     }
 
     [HttpDelete("{id}")]
-    public async Task<IActionResult> Delete(string id)
+    public async Task<IActionResult> Delete(string id, int? version)
     {
-        await _service.Delete(id);
-        return NoContent();
+        if (!ObjectId.TryParse(id, out _)) return BadRequest();
+        if (await _service.Delete(id, version)) return NoContent();
+        return version == null ? NotFound() : Conflict("Обновите список сотрудников.");
     }
 }

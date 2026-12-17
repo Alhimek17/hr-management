@@ -12,4 +12,17 @@ public class Employee
     public string Position { get; set; } = string.Empty;
     public string Department { get; set; } = string.Empty;
     public decimal Salary { get; set; }
+    public string Number { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Phone { get; set; } = "";
+    public string Passport { get; set; } = "";
+    public string Snils { get; set; } = "";
+    public string Inn { get; set; } = "";
+    public string HireDate { get; set; } = "";
+    public string BirthDate { get; set; } = "";
+    public string Status { get; set; } = "Работает";
+    public int Version { get; set; }
+    public List<StaffChange> History { get; set; } = [];
 }
+
+public record StaffChange(DateTime At, string Author, string Fields);

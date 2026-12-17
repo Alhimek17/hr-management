@@ -1,1 +1,81 @@
-<p>hr-dashboard works!</p>
+<div class="account"><main>
+<header><strong>HR MANAGEMENT</strong><a href="/profile">Мой профиль</a>
+<button title="Выйти" (click)="logout()">Выйти</button></header>
+<p role="status" [class.error]="error">{{error || notice}}</p>
+@if (card; as c) {
+<section>
+<div class="line"><h1>{{c.id ? c.fullName : 'Новый сотрудник'}}</h1>
+<button [disabled]="busy" (click)="close()">К списку</button></div>
+@if (mode === 'delete') {
+<p>Удалить карточку и всю историю изменений? Это действие нельзя отменить.</p>
+<button (click)="mode='view'" [disabled]="busy">Отмена</button>
+<button class="danger" [disabled]="busy" (click)="save(c)">Подтвердить удаление</button>
+} @else {
+<form ngNativeValidate (submit)="$event.preventDefault(); save(c)">
+<fieldset [disabled]="mode==='view' || busy">
+<legend>Личные данные</legend>
+<div class="grid">
+<label>ФИО *<input name="name" required minlength="2" maxlength="120" [(ngModel)]="c.fullName"></label>
+<label>Дата рождения<input type="date" name="birth" [(ngModel)]="c.birthDate"></label>
+<label>Табельный номер<input placeholder="Автоматически" pattern="[1-9][0-9]{3,7}" name="number" [(ngModel)]="c.number"></label>
+</div>
+</fieldset>
+<fieldset [disabled]="mode==='view' || busy">
+<legend>Работа</legend><div class="grid">
+<label>Отдел *<input name="dept" required maxlength="80" [(ngModel)]="c.department"></label>
+<label>Должность *<input name="job" required maxlength="80" [(ngModel)]="c.position"></label>
+<label>Оклад, ₽ *<input name="pay" type="number" required min="0" step="0.01" [(ngModel)]="c.salary"></label>
+<label>Дата приёма<input name="hire" type="date" [(ngModel)]="c.hireDate"></label>
+<label>Статус<select name="status" [(ngModel)]="c.status"><option>Работает</option><option>Уволен</option></select></label>
+</div></fieldset>
+<fieldset [disabled]="mode==='view' || busy">
+<legend>Контакты</legend><div class="grid">
+<label>Email<input name="email" type="email" [(ngModel)]="c.email"></label>
+<label>Телефон<input name="phone" type="tel" placeholder="+79001234567" [(ngModel)]="c.phone"></label>
+</div></fieldset>
+<fieldset [disabled]="mode==='view' || busy">
+<legend>Документы</legend><div class="grid">
+<label>Паспорт<input name="passport" placeholder="Серия и номер, 10 цифр" [(ngModel)]="c.passport"></label>
+<label>СНИЛС<input name="snils" placeholder="11 цифр" [(ngModel)]="c.snils"></label>
+<label>ИНН<input name="inn" placeholder="12 цифр" [(ngModel)]="c.inn"></label>
+</div></fieldset>
+@if (mode==='edit') { <button class="primary" [disabled]="busy">Сохранить</button> }
+</form>
+@if (mode==='view') {
+<div class="line"><button class="primary" (click)="mode='edit'">Редактировать</button>
+<button class="danger" (click)="mode='delete'">Удалить</button></div>
+<h2>История изменений</h2>
+@for (event of c.history.slice().reverse(); track $index) {
+<article>{{event.at | date:'dd.MM.yyyy HH:mm'}} · {{event.author}} · {{event.fields}}</article>
+} @empty { <p>Изменений пока нет</p> }
+}
+}
+</section>
+} @else {
+<section>
+<div class="line"><h1>Сотрудники · {{count}}</h1><button class="primary" [disabled]="busy" (click)="open()">Добавить сотрудника</button></div>
+<div class="grid">
+<label>Поиск<input type="search" placeholder="ФИО, табельный номер, email" [(ngModel)]="filters.q" (ngModelChange)="apply()"></label>
+<label>Отдел<select [(ngModel)]="filters.department" (ngModelChange)="apply()"><option value="">Все отделы</option>
+@for (d of departments; track d) {<option [value]="d">{{d}}</option>}</select></label>
+<label>Должность<select [(ngModel)]="filters.position" (ngModelChange)="apply()"><option value="">Все должности</option>
+@for (p of positions; track p) {<option [value]="p">{{p}}</option>}</select></label>
+<label>Статус<select [(ngModel)]="filters.status" (ngModelChange)="apply()"><option value="">Все статусы</option><option>Работает</option><option>Уволен</option></select></label>
+<label>Приём с<input type="date" [(ngModel)]="filters.from" (ngModelChange)="apply()"></label>
+<label>Приём по<input type="date" [(ngModel)]="filters.to" (ngModelChange)="apply()"></label>
+</div>
+<div class="line"><button (click)="reset()">Сбросить фильтры</button><span>Откройте карточку по ФИО</span></div>
+<div class="scroll"><table><thead><tr>@for (key of keys; track key) {
+<th><button (click)="sort(key)">{{columns[key]}} {{filters.sort===key ? (filters.direction===1?'↑':'↓') : ''}}</button></th>
+}</tr></thead><tbody>
+@for (e of employees; track e.id) {
+<tr><td><button [disabled]="busy" (click)="open(e.id)">{{e.fullName}}</button></td><td>{{e.number}}</td>
+<td>{{e.department}}</td><td>{{e.position}}</td><td>{{e.email || '—'}}</td><td>{{e.hireDate || '—'}}</td>
+<td class="salary">₽{{e.salary | number:'1.0-2'}}</td><td>{{e.status}}</td></tr>
+} @empty {<tr><td colspan="8">Нет данных о сотрудниках</td></tr>}
+</tbody></table></div>
+@if (pages>1) {<div class="line"><button [disabled]="filters.page===1" (click)="apply(filters.page-1)">Назад</button>
+{{filters.page}} / {{pages}}<button [disabled]="filters.page===pages" (click)="apply(filters.page+1)">Далее</button></div>}
+</section>
+}
+</main></div>

@@ -25,6 +25,7 @@ export class AuthService {
   }
 
   logout() {
+    sessionStorage.removeItem('staffFilters');
     localStorage.removeItem('token');
     localStorage.removeItem('role');
     this.userRole = null;

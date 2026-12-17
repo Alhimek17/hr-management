@@ -1,241 +1,129 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Employee } from '../models/api.models';
 
+interface Card extends Employee {
+  email:string; phone:string; number:string; passport:string; snils:string; inn:string;
+  birthDate:string; hireDate:string; status:string; version:number;
+  history:{at:string;author:string;fields:string}[];
+}
+const defaults = {q:'',department:'',position:'',status:'',from:'',to:'',sort:'fullName',direction:1,page:1};
+const columns = {fullName:'ФИО',number:'Таб. №',department:'Отдел',position:'Должность',
+  email:'Email',hireDate:'Приём',salary:'Оклад',status:'Статус'};
+type Key = keyof typeof columns;
+
 @Component({
-  selector: 'app-hr-dashboard',
-  standalone: true,
-  imports: [CommonModule],
-  template: `
-    <div class="layout">
-      <!-- Сайдбар -->
-      <aside class="sidebar">
-        <div class="logo">HR System</div>
-        <nav class="nav-menu">
-          <a class="nav-item active">👥 Сотрудники</a>
-          <a class="nav-item" href="/profile">Мой профиль</a>
-        </nav>
-        <div class="user-profile">
-          <div class="avatar">A</div>
-          <div class="user-info">
-            <span class="name">Администратор</span>
-            <span class="role">HR Менеджер</span>
-          </div>
-          <button class="btn-logout" (click)="logout()" title="Выйти">🚪</button>
-        </div>
-      </aside>
-
-      <!-- Основная область -->
-      <main class="main-content">
-        <header class="topbar">
-          <h2>Список сотрудников</h2>
-          <button class="btn-add">+ Добавить сотрудника</button>
-        </header>
-
-        <div class="content-card">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Сотрудник</th>
-                <th>Должность</th>
-                <th>Отдел</th>
-                <th>Оклад</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let emp of employees">
-                <td>
-                  <div class="table-user">
-                    <div class="table-avatar">{{ emp.fullName[0] }}</div>
-                    <span class="table-name">{{ emp.fullName }}</span>
-                  </div>
-                </td>
-                <td>{{ emp.position }}</td>
-                <td><span class="badge">{{ emp.department }}</span></td>
-                <td class="salary">{{ emp.salary | currency:'RUB':'symbol-narrow':'1.0-0' }}</td>
-              </tr>
-              <tr *ngIf="employees.length === 0">
-                <td colspan="4" class="empty-state">Нет данных о сотрудниках</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </main>
-    </div>
-  `,
-  styles: [`
-    .layout {
-      display: flex;
-      height: 100vh;
-      background: #f3f4f6;
-    }
-    
-    /* Сайдбар */
-    .sidebar {
-      width: 260px;
-      background: #111827;
-      color: white;
-      display: flex;
-      flex-direction: column;
-      padding: 1.5rem;
-    }
-    .logo {
-      font-size: 1.5rem;
-      font-weight: 700;
-      margin-bottom: 2rem;
-      color: #60a5fa;
-    }
-    .nav-menu {
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-      flex: 1;
-    }
-    .nav-item {
-      padding: 0.75rem 1rem;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: background 0.2s;
-      color: #9ca3af;
-      text-decoration: none;
-      font-weight: 500;
-    }
-    .nav-item:hover { background: #1f2937; color: white; }
-    .nav-item.active { background: #2563eb; color: white; }
-    
-    .user-profile {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding-top: 1.5rem;
-      border-top: 1px solid #374151;
-    }
-    .avatar {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      background: #3b82f6;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-    }
-    .user-info { display: flex; flex-direction: column; flex: 1; }
-    .user-info .name { font-size: 0.875rem; font-weight: 600; }
-    .user-info .role { font-size: 0.75rem; color: #9ca3af; }
-    .btn-logout {
-      background: transparent;
-      border: none;
-      cursor: pointer;
-      font-size: 1.2rem;
-      opacity: 0.7;
-      transition: opacity 0.2s;
-    }
-    .btn-logout:hover { opacity: 1; }
-
-    /* Основная область */
-    .main-content {
-      flex: 1;
-      padding: 2rem;
-      overflow-y: auto;
-    }
-    .topbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 2rem;
-    }
-    .topbar h2 { font-size: 1.5rem; color: #111827; }
-    .btn-add {
-      background: #2563eb;
-      color: white;
-      border: none;
-      padding: 0.6rem 1.2rem;
-      border-radius: 8px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: background 0.2s;
-    }
-    .btn-add:hover { background: #1d4ed8; }
-
-    /* Таблица */
-    .content-card {
-      background: white;
-      border-radius: 12px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-      overflow: hidden;
-    }
-    .data-table {
-      width: 100%;
-      border-collapse: collapse;
-      text-align: left;
-    }
-    .data-table th {
-      padding: 1rem 1.5rem;
-      background: #f9fafb;
-      font-size: 0.75rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      color: #6b7280;
-      border-bottom: 1px solid #e5e7eb;
-    }
-    .data-table td {
-      padding: 1rem 1.5rem;
-      border-bottom: 1px solid #e5e7eb;
-      color: #374151;
-      font-size: 0.875rem;
-    }
-    .data-table tr:hover td { background: #f9fafb; }
-    
-    .table-user { display: flex; align-items: center; gap: 1rem; }
-    .table-avatar {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      background: #e5e7eb;
-      color: #374151;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 600;
-      font-size: 0.875rem;
-    }
-    .table-name { font-weight: 500; color: #111827; }
-    
-    .badge {
-      background: #e0e7ff;
-      color: #4338ca;
-      padding: 0.25rem 0.75rem;
-      border-radius: 9999px;
-      font-size: 0.75rem;
-      font-weight: 500;
-    }
-    .salary { font-weight: 600; color: #059669; }
-    .empty-state {
-      text-align: center;
-      padding: 3rem !important;
-      color: #9ca3af;
-    }
-  `]
+  selector:'app-hr-dashboard', standalone:true, imports:[FormsModule,CommonModule],
+  templateUrl:'./hr-dashboard.component.html', styleUrl:'./hr-dashboard.component.css'
 })
 export class HrDashboardComponent implements OnInit {
-  employees: Employee[] = [];
-
-  constructor(private http: HttpClient, private auth: AuthService, private router: Router) {}
+  private http = inject(HttpClient);
+  private auth = inject(AuthService);
+  private router = inject(Router);
+  private url = 'http://localhost:5056/api/Employees';
+  private options = {headers:{Authorization:'Bearer '+localStorage.getItem('token')}};
+  private all:Card[] = [];
+  columns = columns;
+  keys = Object.keys(columns) as Key[];
+  filters = {...defaults};
+  employees:Card[] = [];
+  departments:string[] = [];
+  positions:string[] = [];
+  count = 0;
+  pages = 1;
+  card?:Card;
+  mode:'view'|'edit'|'delete' = 'view';
+  error = '';
+  notice = '';
+  busy = false;
 
   ngOnInit() {
-    const token = localStorage.getItem('token');
-    this.http.get<Employee[]>('http://localhost:5056/api/Employees', {
-      headers: { Authorization: `Bearer ${token}` }
-    }).subscribe({
-      next: (data: Employee[]) => this.employees = data,
-      error: (err: HttpErrorResponse) => {
-        if (err.status === 401 || err.status === 403) this.logout();
-      }
-    });
+    this.filters = {...defaults,...JSON.parse(sessionStorage.getItem('staffFilters') || '{}')};
+    this.load();
+  }
+
+  private fail = (e:HttpErrorResponse) => {
+    this.busy = false;
+    if (e.status === 401 || e.status === 403) return this.logout();
+    this.error = typeof e.error === 'string' ? e.error : 'Не удалось выполнить запрос. Проверьте поля и обновите страницу.';
+  };
+
+  load() {
+    this.http.get<Card[]>(this.url,this.options).subscribe({error:this.fail,next: data => {
+      this.all = data;
+      this.departments = [...new Set(data.map(e=>e.department))].sort();
+      this.positions = [...new Set(data.map(e=>e.position))].sort();
+      this.apply(this.filters.page);
+    }});
+  }
+
+  apply(page=1) {
+    const f = this.filters;
+    const q = f.q.trim().toLowerCase();
+    const key = f.sort as Key;
+    const rows = this.all.filter(e =>
+      [e.fullName,e.email,e.number].some(s => (s || '').toLowerCase().includes(q)) &&
+      (!f.department || f.department === e.department) && (!f.position || f.position === e.position) &&
+      (!f.status || f.status === e.status) && (!f.from || e.hireDate >= f.from) &&
+      (!f.to || (e.hireDate && e.hireDate <= f.to)));
+    rows.sort((a,b)=>f.direction*(key==='salary' ? a.salary-b.salary :
+      String(a[key]).localeCompare(String(b[key]),'ru',{numeric:true})));
+    this.count = rows.length;
+    this.pages = Math.max(1,Math.ceil(rows.length/10));
+    f.page = Math.min(page,this.pages);
+    this.employees = rows.slice((f.page-1)*10,f.page*10);
+    sessionStorage.setItem('staffFilters',JSON.stringify(f));
+  }
+
+  sort(key:Key) {
+    this.filters.direction = this.filters.sort === key ? -this.filters.direction : 1;
+    this.filters.sort = key;
+    this.apply();
+  }
+
+  reset() {
+    this.filters = {...defaults};
+    this.apply();
+  }
+
+  open(id?:string) {
+    this.notice = this.error = '';
+    this.mode = id ? 'view' : 'edit';
+    if (!id) {
+      this.card = {fullName:'',number:'',position:'',department:'',email:'',phone:'',passport:'',
+        snils:'',inn:'',status:'Работает',birthDate:'',hireDate:'',salary:0,version:0,history:[]};
+      return;
+    }
+    this.busy = true;
+    this.http.get<Card>(this.url+'/'+id,this.options).subscribe({error:this.fail,next: data=>{
+      this.card = data;
+      this.busy = false;
+    }});
+  }
+
+  close() {
+    this.card = undefined;
+    this.error = '';
+  }
+
+  save(c:Card) {
+    if (this.busy) return;
+    this.busy = true;
+    const deleting = this.mode === 'delete';
+    const path = this.url+'/'+c.id;
+    const body = {...c,history:[]};
+    const request = deleting ? this.http.delete(path+'?version='+c.version,this.options) :
+      c.id ? this.http.put(path,body,this.options) : this.http.post(this.url,body,this.options);
+    request.subscribe({error:this.fail,next:()=>{
+      this.busy = false;
+      this.close();
+      this.notice = deleting ? 'Карточка удалена' : 'Карточка сохранена';
+      this.load();
+    }});
   }
 
   logout() {

@@ -158,4 +158,44 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
         var response = await client.PutAsJsonAsync("/api/auth/me", new { fullName = "Иван", phone = "abc" });
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task CardHistoryAndConflicts()
+    {
+        await SignIn("HR");
+        var data = new Employee { FullName = "Иван Орлов", Position = "Инженер", Department = "КБ",
+            Number = "987654", Passport = "1234567890", Inn = "123456789012", Snils = "12345678901" };
+        var created = await client.PostAsJsonAsync(Staff, data);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Staff,data)).StatusCode);
+        var item = (await created.Content.ReadFromJsonAsync<Employee>())!;
+        var path = Staff + "/" + item.Id;
+        Assert.DoesNotContain(data.Passport, await client.GetStringAsync(Staff));
+        item.Email = "mail@example.test";
+        item.History.Clear();
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(path,item)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(path,item)).StatusCode);
+        var saved = (await client.GetFromJsonAsync<Employee>(path))!;
+        Assert.Equal(2, saved.History.Count);
+        Assert.Equal("Email", saved.History.Last().Fields);
+        Assert.Equal(username, saved.History.Last().Author);
+        Assert.Equal(data.Passport, saved.Passport);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync(path+"?version=1")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Passport","1234")]
+    [InlineData("Snils","1234567890a")]
+    [InlineData("Inn","1111")]
+    [InlineData("Email","abc")]
+    [InlineData("Phone","abc")]
+    [InlineData("HireDate","2025-02-29")]
+    [InlineData("Number","0001")]
+    public async Task InvalidCard(string field,string value)
+    {
+        await SignIn("HR");
+        var person = new Employee { FullName = "Иван Орлов", Position = "Инженер", Department = "КБ" };
+        typeof(Employee).GetProperty(field)!.SetValue(person,value);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Staff,person)).StatusCode);
+    }
 }

@@ -100,10 +100,46 @@ def run(out, rows):
             login(page,'Employee','Changed-1234')
             expect(page).to_have_url(url+'/profile')
 
+        def staff(page):
+            login(page,'HR')
+            page.get_by_text('Добавить сотрудника').click()
+            for field,value in [('ФИО','Пётр Котов'),('Табельный номер','65432'),('Отдел','Склад'),
+                                ('Должность','Мастер'),('Дата приёма','2025-10-12'),
+                                ('Email','kot@example.test'),('Паспорт','1234567890'),
+                                ('СНИЛС','12345678901'),('ИНН','123456789012')]:
+                page.get_by_label(field).fill(value)
+            page.get_by_text('Сохранить',exact=True).click()
+            row = page.get_by_text('Пётр Котов',exact=True)
+            expect(row).to_be_visible()
+            page.get_by_role('button',name='ФИО').click()
+            expect(page.locator('tbody tr').first).to_contain_text('Пётр Котов')
+            for query in ['65432','котов','kot@example.test']:
+                page.get_by_label('Поиск').fill(query)
+                expect(page.locator('tbody tr')).to_have_count(1)
+                expect(row).to_be_visible()
+            page.get_by_label('Отдел').select_option(label='Склад')
+            page.get_by_label('Приём с').fill('2025-10-13')
+            expect(row).to_have_count(0)
+            page.get_by_label('Приём с').fill('2025-10-12')
+            page.reload()
+            expect(page.get_by_label('Поиск')).to_have_value('kot@example.test')
+            expect(page.get_by_label('Отдел')).to_have_value('Склад')
+            row.click()
+            expect(page.get_by_label('Паспорт')).to_have_value('1234567890')
+            page.get_by_text('Редактировать').click()
+            page.get_by_label('Должность').fill('Начальник')
+            page.get_by_text('Сохранить',exact=True).click()
+            row.click()
+            expect(page.locator('article').first).to_contain_text('Должность')
+            page.get_by_text('Удалить',exact=True).click()
+            page.get_by_text('Подтвердить удаление').click()
+            expect(page.get_by_text('Карточка удалена')).to_be_visible()
+            expect(row).to_have_count(0)
+
         for name,case in [('Гость и защищённый маршрут',guard),('Ошибка входа',wrong),
                           ('Ограничение для Employee',restricted),('Запись через API и таблица HR после перезагрузки',dashboard),
                           ('Выход и очистка сеанса',logout),('Регистрация и профиль',profile),
-                          ('Отдел руководителя',manager),('Одноразовое восстановление',recovery)]:
+                          ('Отдел руководителя',manager),('Одноразовое восстановление',recovery),('Кадровая карточка и фильтры',staff)]:
             page = browser.new_page(viewport={'width':1150,'height':530})
             try:
                 case(page)
