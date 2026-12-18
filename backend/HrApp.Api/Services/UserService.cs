@@ -22,6 +22,14 @@ public class UserService
     public async Task<User?> ById(string id) =>
         await Users.Find(u => u.Id == id).FirstOrDefaultAsync();
 
+    public async Task<bool> Active(User user)
+    {
+        if (user.EmployeeId == "") return true;
+        var card = await Db.GetCollection<Employee>("employees").Find(e => e.Id == user.EmployeeId).FirstOrDefaultAsync();
+        if (card == null || card.Status == "Уволен" || card.Email != user.Username) return false;
+        return user.Role != "Manager" || (card.IsManager() && card.Department == user.Department);
+    }
+
     public async Task Bootstrap(string email, string password)
     {
         email = email.Trim().ToLowerInvariant();

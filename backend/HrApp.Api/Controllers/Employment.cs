@@ -109,7 +109,15 @@ public partial class EmployeesController
         }
         e.History.Add(new StaffChange(DateTime.UtcNow,User.Identity!.Name!,form.Kind+" · "+start));
         e.Version++;
+        if (form.Kind == "Перевод" && e.IsManager() &&
+            !await accounts.Users.Find(u => u.EmployeeId == id && u.Role == "Manager").AnyAsync())
+            return BadRequest("Назначение нового руководителя доступно при создании карточки с паролем.");
         if (!await _service.Update(e,form.Version)) return Conflict("Обновите карточку.");
+        if (form.Kind is "Перевод" or "Увольнение")
+            await accounts.Users.UpdateOneAsync(u => u.EmployeeId == id && u.Role == "Manager",
+                Builders<User>.Update.Set(u => u.Department, e.Department)
+                    .Set(u => u.Role, e.IsManager() && e.Status != "Уволен" ? "Manager" : "Employee")
+                    .Set(u => u.Stamp, Guid.NewGuid().ToString()));
         if (form.Kind == "Отмена")
             await accounts.Db.GetCollection<PersonnelOrder>("orders").UpdateOneAsync(x=>x.Id==form.EventId,
                 Builders<PersonnelOrder>.Update.Set(x=>x.Cancelled,true));

@@ -12,3 +12,9 @@ __pycache__/
 publish/
 
 .mail/
+*.patch
+publish-backup-*/
+*.zip
+*.log
+.env
+.env.local

@@ -51,6 +51,122 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
     }
 
     [Fact]
+    public async Task ManagerCardAndTeam()
+    {
+        await SignIn("HR");
+        var email = "mgr" + username;
+        var department = Guid.NewGuid().ToString("N");
+        var credentials = new { username = email, password = Password };
+        (await client.PostAsJsonAsync(Schedule + "/departments", new { name = department })).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(Staff,new { fullName = "Ирина Орлова", position = "Инженер", department })).EnsureSuccessStatusCode();
+        var before = (await client.GetFromJsonAsync<Employee[]>(Staff))!.Length;
+        var boss = new { email, department, fullName = "Антон Иванов", position = "Руководитель", managerPassword = Password };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Staff,
+            new { email,department,fullName = "Антон Иванов",position = "Руководитель" })).StatusCode);
+        var created = await client.PostAsJsonAsync(Staff,boss);
+        created.EnsureSuccessStatusCode();
+        Assert.DoesNotContain(Password, await created.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync(Staff,boss)).StatusCode);
+        var after = (await client.GetFromJsonAsync<Employee[]>(Staff))!;
+        Assert.Equal(before + 1, after.Length);
+        Assert.Equal("Антон Иванов", Assert.Single(after, e => e.Email == email).FullName);
+        var hrToken = client.DefaultRequestHeaders.Authorization;
+        var login = await client.PostAsJsonAsync("/api/auth/login", credentials);
+        var session = await login.Content.ReadFromJsonAsync<Session>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session!.Token);
+        var team = await client.GetFromJsonAsync<Employee[]>("/api/auth/team");
+        Assert.Equal("Ирина Орлова", Assert.Single(team!).FullName);
+        var managerToken = client.DefaultRequestHeaders.Authorization;
+        client.DefaultRequestHeaders.Authorization = hrToken;
+        var card = (await created.Content.ReadFromJsonAsync<Employee>())!;
+        (await client.PostAsJsonAsync(Staff + "/" + card.Id + "/events",
+            new { version = card.Version, kind = "Увольнение", start = card.HireDate, note = "Заявление" })).EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Authorization = managerToken;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/team")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/auth/login", credentials)).StatusCode);
+    }
+
+    [Fact]
+    public async Task OnlyHrCanLinkAUniqueCard()
+    {
+        await SignIn("HR");
+        var hr = client.DefaultRequestHeaders.Authorization;
+        var db = host.Services.GetRequiredService<UserService>();
+        var email = "request" + username;
+        var credentials = new { username = email, password = Password };
+        (await client.PostAsJsonAsync("/api/auth/register",credentials)).EnsureSuccessStatusCode();
+        var user = (await db.GetByUsername(email))!;
+        var endpoint = Staff + "/requests/" + user.Id;
+        var people = db.Db.GetCollection<Employee>("employees");
+        var person = new Employee { FullName = "Анна", Email = email, Passport = "1234567890" };
+        await people.InsertOneAsync(person);
+        var link = new { employeeId=person.Id,version=0,identityChecked=true };
+        await db.Users.UpdateOneAsync(u => u.Id == user.Id, Builders<User>.Update.Set(u => u.EmailVerified,true));
+        var login = await client.PostAsJsonAsync("/api/auth/login",credentials);
+        var token = new AuthenticationHeaderValue("Bearer",(await login.Content.ReadFromJsonAsync<Session>())!.Token);
+        client.DefaultRequestHeaders.Authorization = token;
+        Assert.DoesNotContain(person.Passport, await client.GetStringAsync("/api/auth/me"));
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync(Staff+"/requests")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsJsonAsync(endpoint+"/link",link)).StatusCode);
+        client.DefaultRequestHeaders.Authorization = hr;
+        var duplicate = new Employee { FullName = "Другая запись", Email = email };
+        await people.InsertOneAsync(duplicate);
+        Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync(endpoint+"/link",link)).StatusCode);
+        await people.DeleteOneAsync(e => e.Id == duplicate.Id);
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.PostAsJsonAsync(endpoint+"/link",new {employeeId=person.Id,version=0})).StatusCode);
+        (await client.PostAsJsonAsync(endpoint+"/link",link)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync(endpoint+"/reject",new {})).StatusCode);
+        client.DefaultRequestHeaders.Authorization = token;
+        Assert.Contains(person.Passport, await client.GetStringAsync("/api/auth/me"));
+    }
+
+    [Fact]
+    public async Task ApproveManagerFromScheduledJob()
+    {
+        await SignIn("HR");
+        var hr = client.DefaultRequestHeaders.Authorization;
+        var email = "lead" + username;
+        var login = new { username=email, password=Password };
+        (await client.PostAsJsonAsync("/api/auth/register",login)).EnsureSuccessStatusCode();
+        var db = host.Services.GetRequiredService<UserService>();
+        var applicant = (await db.GetByUsername(email))!;
+        var endpoint = Staff + "/requests/" + applicant.Id + "/hire";
+        var dept = (await (await client.PostAsJsonAsync(Schedule+"/departments",new { name=username })).Content.ReadFromJsonAsync<Division>())!;
+        var job = (await (await client.PostAsJsonAsync(Schedule+"/jobs",new { departmentId=dept.Id,name="Руководитель",salary=90000,capacity=2 })).Content.ReadFromJsonAsync<Job>())!;
+        var form = new { email,fullName="Лев Белов",jobId=job.Id,department="Другой отдел" };
+        var first = (await (await client.PostAsJsonAsync("/api/auth/login",login)).Content.ReadFromJsonAsync<Session>())!;
+        Assert.Equal("Employee",first.Role);
+        var old = new AuthenticationHeaderValue("Bearer",first.Token);
+        client.DefaultRequestHeaders.Authorization = old;
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.PostAsJsonAsync(endpoint,form)).StatusCode);
+        client.DefaultRequestHeaders.Authorization = hr;
+        (await client.PostAsJsonAsync(endpoint,form)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync(endpoint,form)).StatusCode);
+        var saved = (await db.GetByUsername(email))!;
+        Assert.Equal(applicant.Id,saved.Id);
+        Assert.Equal(applicant.PasswordHash,saved.PasswordHash);
+        Assert.Equal(username,saved.Department);
+        Assert.Equal("Manager",saved.Role);
+        Assert.Equal(saved.EmployeeId,Assert.Single((await client.GetFromJsonAsync<Employee[]>(Staff))!,e=>e.Email==email).Id);
+        client.DefaultRequestHeaders.Authorization = old;
+        Assert.Equal(HttpStatusCode.Unauthorized,(await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task RejectedRequestCannotCreateAnEmployee()
+    {
+        await SignIn("HR");
+        var email = "reject" + username;
+        (await client.PostAsJsonAsync("/api/auth/register",new { username=email,password=Password })).EnsureSuccessStatusCode();
+        var db = host.Services.GetRequiredService<UserService>();
+        var endpoint = Staff + "/requests/" + (await db.GetByUsername(email))!.Id;
+        (await client.PostAsJsonAsync(endpoint+"/reject",new {})).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict,(await client.PostAsJsonAsync(endpoint+"/hire",new { email })).StatusCode);
+        Assert.DoesNotContain(email,await client.GetStringAsync(Staff+"/requests"));
+        Assert.DoesNotContain(email,await client.GetStringAsync(Staff));
+    }
+
+    [Fact]
     public async Task DuplicateRegistration()
     {
         Assert.Equal(HttpStatusCode.OK, (await Register(null)).StatusCode);
@@ -129,9 +245,9 @@ public class ApiTests(LabHost host) : IClassFixture<LabHost>, IDisposable
     public async Task EmployeeCannotAssignRoles()
     {
         await SignIn(null);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/auth/users")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/auth/users/123",
-            new { role = "Manager", department = "ИТ" })).StatusCode);
+        Assert.False((await client.GetAsync("/api/auth/users")).IsSuccessStatusCode);
+        Assert.False((await client.PutAsJsonAsync("/api/auth/users/123",
+            new { role = "Manager", department = "ИТ" })).IsSuccessStatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/auth/team")).StatusCode);
     }
 

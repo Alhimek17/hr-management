@@ -8,6 +8,18 @@ public class Employee
     [BsonId]
     [BsonRepresentation(BsonType.ObjectId)]
     public string? Id { get; set; }
+    [BsonIgnore, System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ManagerPassword { private get; set; }
+    public string TakePassword()
+    {
+        var value = ManagerPassword ?? "";
+        ManagerPassword = null;
+        return value;
+    }
+    public bool IsManager() => IsManagerTitle(Position);
+    public static bool IsManagerTitle(string title) =>
+        title.Trim().Equals("Руководитель", StringComparison.OrdinalIgnoreCase) ||
+        title.Trim().Equals("Руководитель отдела", StringComparison.OrdinalIgnoreCase);
     public string FullName { get; set; } = string.Empty;
     public string Position { get; set; } = string.Empty;
     public string Department { get; set; } = string.Empty;

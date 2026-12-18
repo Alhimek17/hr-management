@@ -1,11 +1,12 @@
 <div class="account"><main>
-<header><strong>HR MANAGEMENT</strong><a href="/analytics">Аналитика</a><a href="/exchange">Импорт и экспорт</a><a href="/orders">Приказы</a><a href="/staffing">Штатное расписание</a><a href="/profile">Мой профиль</a>
+<header><strong>HR MANAGEMENT</strong><a href="/analytics">Аналитика</a><a href="/exchange">Импорт и экспорт</a><a href="/orders">Приказы</a><a href="/staffing">Штатное расписание</a><a href="/profile">Мой профиль @if (pending) { <span style="background:#1859b9;color:white;padding:2px 7px;border-radius:12px" title="Заявки на регистрацию">{{pending}}</span> }</a>
 <button title="Выйти" (click)="logout()">Выйти</button></header>
 <p role="status" [class.error]="error">{{error || notice}}</p>
 @if (card; as c) {
 <section>
 <div class="line"><h1>{{c.id ? c.fullName : 'Новый сотрудник'}}</h1>
 <button [disabled]="busy" (click)="close()">К списку</button></div>
+@if (applicant) { <p>Оформление заявки · {{applicant.username}}. Проверьте личность и email. Доступ откроется после сохранения карточки.</p> }
 @if (mode === 'delete') {
 <p>Удалить карточку и всю историю изменений? Это действие нельзя отменить.</p>
 <button (click)="mode='view'" [disabled]="busy">Отмена</button>
@@ -25,25 +26,41 @@
 <fieldset [disabled]="mode==='view' || busy">
 <legend>Работа</legend>
 @if (c.id && c.hireDate && mode==='edit') { <p>Для смены должности или ставки откройте карточку в режиме просмотра и выберите «Перевод».</p> }
-<label>Штатная позиция<select name="jobId" [disabled]="!!c.id && (!!c.hireDate || c.status==='Уволен')" [(ngModel)]="c.jobId" (ngModelChange)="calculate(c)">
-<option value="">Ручной ввод · вне расписания</option>
-@for (j of schedule.jobs; track j.id) {
-<option [value]="j.id">{{division(j.departmentId)}} · {{j.name}} · {{j.salary}} ₽ · свободно {{j.capacity-j.used | number:'1.0-2'}}</option>
-}
-</select></label>
 <div class="grid">
+@if (!c.id) {
+  <label>Отдел *<select name="dept" required [(ngModel)]="c.department" (ngModelChange)="chooseJob(c,'')">
+    <option value="" disabled>Выберите отдел</option>
+    @for (d of schedule.departments; track d.id) { <option [value]="d.name">{{d.name}}</option> }
+  </select></label>
+  <label>Должность *<select name="job" required [disabled]="!c.department" [ngModel]="selectedJob" (ngModelChange)="chooseJob(c,$event)">
+    <option value="" disabled>Выберите должность</option>
+    @for (j of jobsFor(c); track j.id) { <option [value]="j.id">{{j.name}}</option> }
+    @if (c.department && !hasManager(c)) { <option value="manager">Руководитель</option> }
+  </select></label>
+  @if (applicant && manager(c.position)) {
+    <p>После одобрения заявитель станет руководителем отдела «{{c.department}}». Для просмотра подчинённых ему нужно войти заново с паролем регистрации.</p>
+  } @else if (manager(c.position)) {
+    <label>Пароль руководителя *<input type="password" name="managerPassword" required minlength="8" autocomplete="new-password" [(ngModel)]="managerPassword"></label>
+    <p>Email станет логином. Пароль от 8 символов. При пустой дате приёма используется сегодняшний день.</p>
+  }
+  @if (selectedJob === 'manager') { <p>Вне штатного расписания · 1 ставка. Укажите оклад вручную.</p> }
+  @if (!schedule.departments.length || (c.department && !jobsFor(c).length)) {
+    <p>Добавить отдел или должность можно в <a href="/staffing">штатном расписании</a>.</p>
+  }
+} @else {
+  <label>Отдел<input readonly [value]="c.department"></label>
+  <label>Должность<input readonly [value]="c.position"></label>
+}
 @if (c.jobId) {
 <label>Ставка сотрудника<input name="rate" [readonly]="!!c.id && !!c.hireDate" type="number" step="0.01" min="0.01" max="1" required [(ngModel)]="c.rate" (ngModelChange)="calculate(c)"></label>
 }
-<label>Отдел *<input [readonly]="!!c.jobId || (!!c.id && !!c.hireDate)" name="dept" required maxlength="80" [(ngModel)]="c.department"></label>
-<label>Должность *<input [readonly]="!!c.jobId || (!!c.id && !!c.hireDate)" name="job" required maxlength="80" [(ngModel)]="c.position"></label>
 <label>Оклад, ₽ *<input [readonly]="!!c.jobId" name="pay" type="number" required min="0" step="0.01" [(ngModel)]="c.salary"></label>
 <label>Дата приёма<input name="hire" [readonly]="!!c.id" type="date" [(ngModel)]="c.hireDate"></label>
 <label>Статус<input readonly [value]="c.status"></label>
 </div></fieldset>
 <fieldset [disabled]="mode==='view' || busy">
 <legend>Контакты</legend><div class="grid">
-<label>Email<input name="email" type="email" [(ngModel)]="c.email"></label>
+<label>Email{{!c.id && manager(c.position) ? ' *' : ''}}<input [readonly]="!!applicant" [required]="!c.id && manager(c.position)" name="email" type="email" [(ngModel)]="c.email"></label>
 <label>Телефон<input name="phone" type="tel" placeholder="+79001234567" [(ngModel)]="c.phone"></label>
 </div></fieldset>
 <fieldset [disabled]="mode==='view' || busy">
@@ -52,7 +69,7 @@
 <label>СНИЛС<input name="snils" placeholder="11 цифр" [(ngModel)]="c.snils"></label>
 <label>ИНН<input name="inn" placeholder="12 цифр" [(ngModel)]="c.inn"></label>
 </div></fieldset>
-@if (mode==='edit') { <button class="primary" [disabled]="busy">Сохранить</button> }
+@if (mode==='edit') { <button class="primary" [disabled]="busy || (!c.id && !selectedJob)">{{applicant ? 'Сохранить и одобрить' : 'Сохранить'}}</button> }
 </form>
 @if (mode==='view') {
 <div class="line"><button class="primary" (click)="mode='edit'">Редактировать</button>

@@ -12,7 +12,7 @@
       }
       @if (mode !== 'forgot') {
         <label>Пароль<input name="password" type="password" [autocomplete]="mode === 'login' ? 'current-password' : 'new-password'" [(ngModel)]="password"></label>
-        @if (mode !== 'login') { <p>От 8 символов до 72 байт</p> }
+        @if (mode !== 'login') { <p>От 8 символов</p> }
       }
       <button class="primary" [disabled]="busy">{{titles[mode]}}</button>
     </form>

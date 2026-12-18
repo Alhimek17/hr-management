@@ -33,8 +33,10 @@ def run(out, rows):
 
         def dashboard(page):
             session = api.post('auth/login',data=dict(username='hr@example.test',password=password)).json()
+            assert api.post('staffing/departments', headers={'Authorization':'Bearer '+session['token']},
+                            data=dict(name='ИТ')).ok
             response = api.post('Employees', headers={'Authorization':'Bearer '+session['token']},
-                data=dict(fullName='Анна Соколова', position='Аналитик', department='ИТ', salary=75000))
+                data=dict(fullName='Анна Соколова', email='employee@example.test',passport='1234567890', position='Аналитик', department='ИТ', salary=75000))
             assert response.status == 201, response.status
             login(page,'HR')
             expect(page).to_have_url(url+'/hr-dashboard')
@@ -71,21 +73,34 @@ def run(out, rows):
         def manager(page):
             login(page,'HR')
             page.get_by_text('Мой профиль').click()
-            row = page.locator('article').filter(has_text='boss@example.test')
-            row.get_by_label('Роль').select_option('Manager')
-            row.get_by_label('Отдел').fill('ИТ')
-            row.get_by_text('Назначить').click()
-            expect(page.get_by_role('status')).to_contain_text('изменён')
-            page.get_by_text('Выйти',exact=True).click()
+            expect(page.get_by_text('Права доступа')).to_have_count(0)
+            page.get_by_text('Сотрудники',exact=True).click()
+            page.get_by_text('Добавить сотрудника').click()
+            page.get_by_label('ФИО').fill('Иван Петров')
+            page.get_by_label('Отдел').select_option(label='ИТ')
+            page.get_by_label('Должность').select_option(label='Руководитель')
+            page.get_by_label('Пароль руководителя').fill(password)
+            page.get_by_label('Email').fill('chief@example.test')
+            page.get_by_label('Оклад, ₽').fill('120000')
+            page.get_by_text('Сохранить',exact=True).click()
+            expect(page.get_by_text('Иван Петров',exact=True)).to_be_visible()
+            page.get_by_title('Выйти').click()
             expect(page).to_have_url(url+'/login')
-            login(page,'boss')
+            login(page,'chief')
             expect(page.get_by_text('Мой отдел · ИТ')).to_be_visible()
+            expect(page.get_by_text('Иван Петров',exact=False)).to_be_visible()
+            expect(page.locator('article')).to_have_count(1)
             expect(page.locator('article')).to_contain_text('Анна Соколова')
+            expect(page.get_by_text('1234567890',exact=False)).to_have_count(0)
             guard(page)
 
         def recovery(page):
             from pathlib import Path
-            page.goto(url)
+            login(page,'Employee')
+            expect(page.get_by_text('Моя кадровая карточка',exact=False)).to_have_count(0)
+            expect(page.get_by_text('Заявка на рассмотрении')).to_be_visible()
+            page.get_by_text('Выйти',exact=True).click()
+            expect(page).to_have_url(url+'/login')
             page.get_by_text('Забыли пароль?').click()
             page.get_by_label('Email').fill('employee@example.test')
             page.get_by_role('button',name='Получить ссылку').click()
@@ -100,11 +115,82 @@ def run(out, rows):
             login(page,'Employee','Changed-1234')
             expect(page).to_have_url(url+'/profile')
 
+            expect(page.get_by_text('Заявка на рассмотрении')).to_be_visible()
+
+        def link_request(page):
+            login(page,'HR')
+            expect(page.get_by_title('Заявки на регистрацию')).to_have_text('2')
+            page.get_by_text('Мой профиль').click()
+            row=page.locator('article').filter(has_text='employee@example.test')
+            page.once('dialog',lambda dialog: dialog.accept())
+            row.get_by_text('Привязать к карточке').click()
+            expect(row).to_have_count(0)
+            page.get_by_text('Выйти',exact=True).click()
+            expect(page).to_have_url(url+'/login')
+            login(page,'Employee','Changed-1234')
+            expect(page.get_by_text('Моя кадровая карточка',exact=False)).to_be_visible()
+            page.get_by_text('Документы',exact=True).click()
+            expect(page.get_by_text('1234567890',exact=False)).to_be_visible()
+            expect(page.locator('article')).to_have_count(0)
+
+        def hire_request(page):
+            login(page,'HR')
+            page.get_by_text('Мой профиль').click()
+            page.locator('article').filter(has_text='boss@example.test').get_by_text('Принять и оформить').click()
+            expect(page.get_by_label('ФИО')).to_have_value('Олег Орлов')
+            expect(page.get_by_label('Email')).to_have_value('boss@example.test')
+            page.get_by_label('Отдел').select_option(label='Склад')
+            page.get_by_label('Должность').select_option(label='Мастер')
+            expect(page.get_by_label('Должность').locator('option').filter(has_text='Руководитель')).to_have_count(1)
+            page.get_by_text('Сохранить и одобрить').click()
+            expect(page.get_by_text('Олег Орлов',exact=True)).to_be_visible()
+            page.get_by_title('Выйти').click()
+            expect(page).to_have_url(url+'/login')
+            login(page,'boss')
+            expect(page.get_by_role('heading',name='Склад · Мастер',exact=True)).to_be_visible()
+
+        def lead_request(page):
+            assert api.post('auth/register',data=dict(username='lead@example.test',fullName='Лев Белов',password=password)).ok
+            login(page,'HR')
+            page.get_by_text('Мой профиль').click()
+            page.locator('article').filter(has_text='lead@example.test').get_by_text('Принять и оформить').click()
+            page.get_by_label('Отдел').select_option(label='Склад')
+            page.get_by_label('Должность').select_option(label='Руководитель')
+            expect(page.get_by_label('Пароль руководителя')).to_have_count(0)
+            page.get_by_label('Оклад, ₽').fill('140000')
+            page.get_by_text('Сохранить и одобрить').click()
+            expect(page.get_by_role('status')).to_contain_text('Руководитель назначен')
+            page.get_by_title('Выйти').click()
+            expect(page).to_have_url(url+'/login')
+            login(page,'lead')
+            expect(page.get_by_text('Мой отдел · Склад')).to_be_visible()
+            expect(page.locator('article')).to_have_count(1)
+            expect(page.locator('article')).to_contain_text('Олег Орлов')
+
+        def reject_request(page):
+            assert api.post('auth/register',data=dict(username='decline@example.test',password=password)).ok
+            login(page,'HR')
+            page.get_by_text('Мой профиль').click()
+            row=page.locator('article').filter(has_text='decline@example.test')
+            page.once('dialog',lambda dialog: dialog.accept())
+            row.get_by_text('Отклонить').click()
+            expect(row).to_have_count(0)
+            page.get_by_text('Выйти',exact=True).click()
+            expect(page).to_have_url(url+'/login')
+            login(page,'decline')
+            expect(page.get_by_text('Заявка отклонена')).to_be_visible()
+
         def staff(page):
+            session = api.post('auth/login',data=dict(username='hr@example.test',password=password)).json()
+            headers={'Authorization':'Bearer '+session['token']}
+            dept = api.post('staffing/departments',headers=headers,data=dict(name='Склад')).json()
+            assert api.post('staffing/jobs',headers=headers,data=dict(departmentId=dept['id'],name='Мастер',salary=70000,capacity=2)).ok
             login(page,'HR')
             page.get_by_text('Добавить сотрудника').click()
-            for field,value in [('ФИО','Пётр Котов'),('Табельный номер','65432'),('Отдел','Склад'),
-                                ('Должность','Мастер'),('Дата приёма','2025-10-12'),
+            page.get_by_label('Отдел').select_option(label='Склад')
+            page.get_by_label('Должность').select_option(label='Мастер')
+            expect(page.get_by_label('Пароль руководителя')).to_have_count(0)
+            for field,value in [('ФИО','Пётр Котов'),('Табельный номер','65432'),('Дата приёма','2025-10-12'),
                                 ('Email','kot@example.test'),('Паспорт','1234567890'),
                                 ('СНИЛС','12345678901'),('ИНН','123456789012')]:
                 page.get_by_label(field).fill(value)
@@ -117,13 +203,13 @@ def run(out, rows):
                 page.get_by_label('Поиск').fill(query)
                 expect(page.locator('tbody tr')).to_have_count(1)
                 expect(row).to_be_visible()
-            page.get_by_label('Отдел').select_option(label='Склад')
+            page.get_by_role('combobox', name='Отдел', exact=True).select_option(label='Склад')
             page.get_by_label('Приём с').fill('2025-10-13')
             expect(row).to_have_count(0)
             page.get_by_label('Приём с').fill('2025-10-12')
             page.reload()
             expect(page.get_by_label('Поиск')).to_have_value('kot@example.test')
-            expect(page.get_by_label('Отдел')).to_have_value('Склад')
+            expect(page.get_by_role('combobox', name='Отдел', exact=True)).to_have_value('Склад')
             row.click()
             expect(page.get_by_label('Паспорт')).to_have_value('1234567890')
             page.get_by_text('Редактировать').click()
@@ -146,21 +232,20 @@ def run(out, rows):
             page.get_by_label('Оклад за ставку').fill('80000')
             page.get_by_label('Число ставок').fill('1.5')
             page.get_by_text('Добавить должность').click()
-            expect(page.locator('tbody')).to_contain_text('Логист')
+            expect(page.locator('section').filter(has_text='Логистика').locator('tbody').filter(has_text='Логист')).to_be_visible()
             page.get_by_text('Сотрудники',exact=True).click()
             page.get_by_text('Сбросить фильтры').click()
             page.get_by_text('Добавить сотрудника').click()
             page.get_by_label('ФИО').fill('Вера Романова')
-            slot = page.get_by_label('Штатная позиция')
-            expect(slot.locator('option')).to_have_count(2)
-            slot.select_option(index=1)
+            page.get_by_label('Отдел').select_option(label='Логистика')
+            page.get_by_label('Должность').select_option(label='Логист')
             page.get_by_label('Ставка сотрудника').fill('0.5')
             expect(page.get_by_label('Оклад, ₽')).to_have_value('40000')
             page.get_by_text('Сохранить',exact=True).click()
             expect(page.locator('tr').filter(has_text='Вера Романова')).to_contain_text('Логистика')
             page.get_by_text('Штатное расписание').click()
-            expect(page.locator('tbody td').nth(3)).to_have_text('0.5')
-            expect(page.locator('tbody td').nth(4)).to_have_text('1')
+            expect(page.locator('tbody tr').filter(has_text='Логист').locator('td').nth(3)).to_have_text('0.5')
+            expect(page.locator('tbody tr').filter(has_text='Логист').locator('td').nth(4)).to_have_text('1')
             page.screenshot(path=out/'schedule.png',full_page=True)
 
         def employment(page):
@@ -288,9 +373,9 @@ def run(out, rows):
         for name,case in [('Гость и защищённый маршрут',guard),('Ошибка входа',wrong),
                           ('Ограничение для Employee',restricted),('Запись через API и таблица HR после перезагрузки',dashboard),
                           ('Выход и очистка сеанса',logout),('Регистрация и профиль',profile),
-                          ('Отдел руководителя',manager),('Одноразовое восстановление',recovery),('Кадровая карточка и фильтры',staff),
+                          ('Отдел руководителя',manager),('Одноразовое восстановление',recovery),('Привязка по заявке',link_request),('Кадровая карточка и фильтры',staff),
                           ('Штатное расписание и полставки',schedule),('Трудовая деятельность',employment),('Архив и экспорт приказов',orders),
-                          ('Импорт, ошибки и выборочный экспорт',exchange),('Аналитика и отчёты',analytics)]:
+                          ('Импорт, ошибки и выборочный экспорт',exchange),('Аналитика и отчёты',analytics),('Оформление по заявке',hire_request),('Отклонение заявки',reject_request),('Руководитель по заявке',lead_request)]:
             page = browser.new_page(viewport={'width':1150,'height':530})
             try:
                 case(page)

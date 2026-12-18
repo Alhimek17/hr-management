@@ -89,6 +89,9 @@ public class StaffingController(Staffing db) : ControllerBase
         else
         {
             if (!list.Any(j => j.Id == id)) return BadRequest("Нельзя менять отдел позиции.");
+            if (Employee.IsManagerTitle(list.Single(j => j.Id == id).Name) != Employee.IsManagerTitle(name)
+                && await db.People.Find(e => e.JobId == id).AnyAsync())
+                return Conflict("Для смены роли используйте отдельную штатную позицию.");
             if (await db.Occupied(id) > item.Capacity) return Conflict("Ставок меньше, чем занято сотрудниками.");
             await db.Jobs.ReplaceOneAsync(j => j.Id == id,item);
             await db.Refresh(item,dept.Name,Author);

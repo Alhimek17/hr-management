@@ -82,7 +82,7 @@ class Angular(SimpleHTTPRequestHandler):
     def __init__(self,*args):
         super().__init__(*args,directory=str(root/'frontend/dist/hr-app/browser'))
     def do_GET(self):
-        if self.path in ['/login','/hr-dashboard','/profile','/staffing','/orders','/exchange','/analytics']: self.path='/index.html'
+        if self.path.partition('?')[0] in ['/login','/hr-dashboard','/profile','/staffing','/orders','/exchange','/analytics']: self.path='/index.html'
         super().do_GET()
     def log_message(self,*args): pass
 
@@ -116,13 +116,14 @@ def report():
     passed = sum(s=='Passed' for _,_,s in rows)
     ok = not errors and passed==len(rows)
     summary = f'Пройдено {passed} из {len(rows)}'
+    if errors: summary = "Неполный прогон · " + summary
     esc=html.escape
-    page = """<!doctype html><html lang="ru"><meta charset="utf-8"><title>ЛР 7 · HR</title>
+    page = """<!doctype html><html lang="ru"><meta charset="utf-8"><title>HR Management · Тесты</title>
 <style>body{font:16px/1.5 system-ui;color:#162c45;max-width:980px;margin:40px auto;padding:0 20px}
 h1{font-size:38px;margin:10px 0}header{background:#11324b;color:white;padding:28px;border-radius:12px}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #dfe8ef;overflow-wrap:anywhere}
 th{background:#eff4fa}strong{color:#087562}b{color:#af3021}small{letter-spacing:2px}</style>"""
-    page += f'<header><small>HR MANAGEMENT　 /　 ЛР 7　 /　 {time.strftime("%d.%m.%Y %H:%M")}</small><h1>{summary}</h1>{"　 •　 ".join(coverage)}</header>'
+    page += f'<header><small>HR MANAGEMENT　 /　 ЛР 8　 /　 {time.strftime("%d.%m.%Y %H:%M")}</small><h1>{summary}</h1>{"　 •　 ".join(coverage)}</header>'
     page += '<p>Покрытие учитывает строки, измеренные в каждом наборе. Сценарии Playwright считаются отдельно.</p>'
     page += ''.join('<p><b>'+esc(e)+'</b></p>' for e in errors)
     for suite in ['xUnit','Jasmine','Playwright']:

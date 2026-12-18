@@ -19,17 +19,17 @@ jobs:
     env:
       LAB_MONGO_PORT: '27017'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - run: python3 -c "import time,pathlib;pathlib.Path('test-metrics/.pipeline-start').write_text(str(time.time()))"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: npm ci --prefix frontend
@@ -37,7 +37,6 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - name: ESLint
         working-directory: frontend
-        continue-on-error: true
         run: npx eslint "src/**/*.{ts,html}" --format json --output-file eslint-report.json
       - name: xUnit, Jasmine, Playwright and HTML report
         run: python lab7/run.py
@@ -71,7 +70,7 @@ jobs:
           labels = list(groups)
           for suite, name, status in tests:
               if suite == "xUnit":
-                  label = labels[0 if "EmployeeNumberValidatorTests" in name else 1]
+                  label = labels[0 if any(s in name for s in ("EmployeeNumberValidatorTests","AnalyticsTests")) else 1]
               else:
                   label = {"Jasmine": labels[2], "Playwright": labels[3]}.get(suite, suite)
               groups.setdefault(label, []).append(status)
@@ -96,11 +95,12 @@ jobs:
               print("\n</details>")
           PY
       - run: npm run build --prefix frontend
-      - run: dotnet publish backend/HrApp.Api/HrApp.Api.csproj -c Release -o ./publish
-      - uses: actions/upload-artifact@v4
+      - name: Package and verify release
+        run: python release/package.py --skip-build --verify
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: hr-lab7
+          name: hr-lab8
           path: |
             reports
             frontend/dist
@@ -116,9 +116,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           
@@ -134,4 +134,4 @@ jobs:
         uses: JamesIves/github-pages-deploy-action@v4
         with:
           folder: frontend/dist/hr-app/browser
-          branch: gh-pages
+          branch: gh-pages

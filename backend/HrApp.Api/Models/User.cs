@@ -8,6 +8,12 @@ public class User
     [BsonId]
     [BsonRepresentation(BsonType.ObjectId)]
     public string? Id { get; set; }
+    public bool Rejected { get; set; }
+    public DateTime? RegisteredAt { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+    public string ReviewedBy { get; set; } = "";
+    public bool EmailVerified { get; set; }
+    public string EmployeeId { get; set; } = "";
     public string Username { get; set; } = string.Empty;
     public string PasswordHash { get; set; } = string.Empty;
     public string FullName { get; set; } = "";

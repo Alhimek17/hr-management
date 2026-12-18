@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Application, requestsUrl } from '../profile.component';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
 import { Router } from '@angular/router';
@@ -28,7 +29,7 @@ type Key = keyof typeof columns;
   selector:'app-hr-dashboard', standalone:true, imports:[FormsModule,CommonModule],
   templateUrl:'./hr-dashboard.component.html', styleUrl:'./hr-dashboard.component.css'
 })
-export class HrDashboardComponent implements OnInit {
+export class HrDashboardComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private auth = inject(AuthService);
   private router = inject(Router);
@@ -49,8 +50,40 @@ export class HrDashboardComponent implements OnInit {
   notice = '';
   busy = false;
 
+  applicant?:Application;
+  pending = 0;
+  private refreshTimer?:number;
+
+  ngOnDestroy() { window.clearInterval(this.refreshTimer); }
+
+  refreshCount() {
+    this.http.get<number>(requestsUrl+'/count',this.options).subscribe({
+      next: count => this.pending=count,
+      error: e => { if (e.status===401 || e.status===403) this.logout(); }
+    });
+  }
+
   ngOnInit() {
-    this.filters = {...defaults,...JSON.parse(sessionStorage.getItem('staffFilters') || '{}')};
+    this.refreshCount();
+    this.refreshTimer = window.setInterval(()=>this.refreshCount(),30000);
+    const id = new URLSearchParams(location.search).get('request');
+    if (id) {
+      this.busy=true;
+      this.http.get<Application[]>(requestsUrl,this.options).subscribe({error:this.fail,next:rows=>{
+        this.busy=false;
+        const item=rows.find(row=>row.id===id);
+        history.replaceState(history.state,'',location.pathname);
+        if (!item || item.matches.length) {
+          this.error='Заявка обработана или карточка уже существует. Проверьте раздел «Мой профиль».';
+          return;
+        }
+        this.open();
+        this.applicant=item;
+        Object.assign(this.card!,{fullName:item.fullName,email:item.username,phone:item.phone,hireDate:this.today});
+      }});
+    }
+    try { this.filters = {...defaults,...JSON.parse(sessionStorage.getItem("staffFilters") || "{}")}; }
+    catch { sessionStorage.removeItem("staffFilters"); }
     this.load();
   }
 
@@ -99,6 +132,31 @@ export class HrDashboardComponent implements OnInit {
   }
 
   schedule: Schedule = {departments:[],jobs:[]};
+
+  managerPassword = '';
+  selectedJob = '';
+
+  manager(title:string) {
+    return /^руководитель( отдела)?$/i.test(title.trim());
+  }
+
+  jobsFor(c:Card) {
+    return this.schedule.jobs.filter(j=>this.division(j.departmentId)===c.department);
+  }
+
+  hasManager(c:Card) {
+    return this.jobsFor(c).some(j=>this.manager(j.name));
+  }
+
+  chooseJob(c:Card,id:string) {
+    this.managerPassword = '';
+    this.selectedJob = id;
+    c.position = id === 'manager' ? 'Руководитель' : '';
+    c.jobId = id === 'manager' ? '' : id;
+    c.salary = 0;
+    c.rate = 1;
+    this.calculate(c);
+  }
 
   division(id:string) {
     return this.schedule.departments.find(d=>d.id===id)?.name || '';
@@ -156,6 +214,7 @@ export class HrDashboardComponent implements OnInit {
   sickCount(c:Card) { return c.events.filter(x=>x.kind==='Больничный').length; }
 
   open(id?:string) {
+    this.managerPassword = this.selectedJob = '';
     this.eventMessage = '';
     this.http.get<Schedule>(staffingUrl,this.options).subscribe({error:this.fail,next:data=>this.schedule=data});
     this.notice = this.error = '';
@@ -174,6 +233,8 @@ export class HrDashboardComponent implements OnInit {
   }
 
   close() {
+    this.applicant=undefined;
+    this.managerPassword = this.selectedJob = '';
     this.card = undefined;
     this.error = '';
   }
@@ -183,13 +244,21 @@ export class HrDashboardComponent implements OnInit {
     this.busy = true;
     const deleting = this.mode === 'delete';
     const path = this.url+'/'+c.id;
-    const body = {...c,events:[],history:[]};
+    const body = {...c,events:[],history:[],
+      ...(!this.applicant && !c.id && this.manager(c.position) ? {managerPassword:this.managerPassword} : {})};
+    const hire = this.applicant;
+    const createUrl = hire ? requestsUrl+'/'+hire.id+'/hire' : this.url;
     const request = deleting ? this.http.delete(path+'?version='+c.version,this.options) :
-      c.id ? this.http.put(path,body,this.options) : this.http.post(this.url,body,this.options);
+      c.id ? this.http.put(path,body,this.options) : this.http.post(createUrl,body,this.options);
     request.subscribe({error:this.fail,next:()=>{
       this.busy = false;
       this.close();
-      this.notice = deleting ? 'Карточка удалена' : 'Карточка сохранена';
+      if (hire) {
+        this.refreshCount();
+        this.reset();
+      }
+      this.notice = hire && this.manager(c.position) ? 'Руководитель назначен. Ему нужно войти заново с паролем регистрации.' :
+        hire ? 'Заявка одобрена. Сотрудник оформлен.' : deleting ? 'Карточка удалена' : 'Карточка сохранена';
       this.load();
     }});
   }

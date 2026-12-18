@@ -15,7 +15,7 @@ using System.Security.Cryptography;
 public record RegisterDto(string Username, string Password, string? Role, string? FullName);
 public record LoginDto(string Username, string Password);
 public record ProfileDto(string FullName, string Phone);
-public record AccessDto(string Role, string Department);
+
 public record ForgotDto(string Username);
 public record ResetDto(string Token, string Password);
 public record PasswordDto(string Current, string Password);
@@ -28,7 +28,7 @@ public class AuthController(UserService service, IConfiguration _config, ResetMa
     private static string Normalize(string email) => email.Trim().ToLowerInvariant();
     private static bool Valid(string password) => password.Length >= 8 && Encoding.UTF8.GetByteCount(password) <= 72;
     private static string Digest(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-    private static object PublicInfo(User u) => new { u.Id, u.Username, u.FullName, u.Phone, u.Role, u.Department };
+
     private static UpdateDefinition<User> Change(string password) => Builders<User>.Update
         .Set(u => u.PasswordHash, BCrypt.Net.BCrypt.HashPassword(password))
         .Set(u => u.Stamp, Guid.NewGuid().ToString())
@@ -41,10 +41,10 @@ public class AuthController(UserService service, IConfiguration _config, ResetMa
         if (dto.Role is not (null or "Employee") || !Valid(dto.Password) || dto.FullName?.Length > 120 ||
             !System.Net.Mail.MailAddress.TryCreate(email, out var address) || address.Address != email ||
             !address.Host.Contains('.') || email.Length > 254)
-            return BadRequest("Проверьте email и пароль (от 8 символов до 72 байт).");
+            return BadRequest("Проверьте email и пароль (от 8 символов).");
         try
         {
-            await service.Users.InsertOneAsync(new User { Username = email, FullName = dto.FullName?.Trim() ?? "",
+            await service.Users.InsertOneAsync(new User { RegisteredAt = DateTime.UtcNow, Username = email, FullName = dto.FullName?.Trim() ?? "",
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password) });
             return Ok();
         }
@@ -59,12 +59,34 @@ public class AuthController(UserService service, IConfiguration _config, ResetMa
     {
         var user = await service.GetByUsername(Normalize(dto.Username));
         if (user == null || Encoding.UTF8.GetByteCount(dto.Password) > 72 ||
-            !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash)) return Unauthorized();
+            !BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash) || !await service.Active(user)) return Unauthorized();
         return Ok(new { token = GenerateJwtToken(user), role = user.Role });
     }
 
     [Authorize, HttpGet("me")]
-    public async Task<IActionResult> Me() => Ok(PublicInfo((await service.ById(MyId))!));
+    public async Task<IActionResult> Me()
+    {
+        var u = (await service.ById(MyId))!;
+        // A password reset or an email match must never grant access to staff records.
+        var requestStatus = u.Role != "Employee" || u.EmployeeId != "" ? "approved" :
+            u.Rejected ? "rejected" : "pending";
+        Employee? card = null;
+        if (u.EmployeeId != "")
+            card = await service.Db.GetCollection<Employee>("employees")
+                .Find(e => e.Id == u.EmployeeId && e.Email == u.Username && e.Status != "Уволен")
+                .FirstOrDefaultAsync();
+        var today = DateTime.UtcNow.Date;
+        var days = card?.Events.Where(x => x.Kind == "Отпуск" && !x.Cancelled)
+            .Sum(x => DateTime.TryParse(x.Start, out var from) && DateTime.TryParse(x.End, out var to)
+                ? Math.Max(0, ((to < today ? to : today) - from).Days + 1) : 0) ?? 0;
+        return Ok(new { u.Id, u.Username, u.FullName, u.Phone, u.Role, u.Department, requestStatus,
+            card = card == null ? null : new {
+                card.FullName, card.BirthDate, card.Gender, card.Number, card.Email, card.Phone,
+                card.Passport, card.Inn, card.Snils, card.Department, card.Position, card.Salary,
+                card.Rate, card.HireDate, days,
+                events = card.Events.Select(x => new { x.Kind, x.Start, x.End, x.Cancelled, x.Department, x.Position })
+            } });
+    }
 
     [Authorize, HttpPut("me")]
     public async Task<IActionResult> Edit(ProfileDto dto)
@@ -118,25 +140,8 @@ public class AuthController(UserService service, IConfiguration _config, ResetMa
         var digest = Digest(dto.Token);
         var now = DateTime.UtcNow;
         var result = await service.Users.UpdateOneAsync(u => u.ResetHash == digest && u.ResetUntil > now,
-            Change(dto.Password));
+            Change(dto.Password).Set(u => u.EmailVerified, true));
         return result.ModifiedCount == 1 ? Ok() : BadRequest("Ссылка уже использована или устарела.");
-    }
-
-    [Authorize(Roles = "HR"), HttpGet("users")]
-    public async Task<IActionResult> Users() =>
-        Ok((await service.Users.Find(u => u.Role != "HR").ToListAsync()).Select(PublicInfo));
-
-    [Authorize(Roles = "HR"), HttpPut("users/{id}")]
-    public async Task<IActionResult> Access(string id, AccessDto dto)
-    {
-        var department = dto.Department.Trim();
-        if (!MongoDB.Bson.ObjectId.TryParse(id, out _) || dto.Role is not ("Manager" or "Employee")
-            || department.Length > 80 || (dto.Role == "Manager" && department.Length == 0))
-            return BadRequest("Проверьте роль и отдел руководителя.");
-        var result = await service.Users.UpdateOneAsync(u => u.Id == id && u.Role != "HR",
-            Builders<User>.Update.Set(u => u.Role, dto.Role).Set(u => u.Department, department)
-                .Set(u => u.Stamp, Guid.NewGuid().ToString()));
-        return result.ModifiedCount == 1 ? Ok() : NotFound();
     }
 
     [Authorize(Roles = "Manager"), HttpGet("team")]
@@ -144,8 +149,11 @@ public class AuthController(UserService service, IConfiguration _config, ResetMa
     {
         var manager = (await service.ById(MyId))!;
         if (manager.Role != "Manager" || string.IsNullOrWhiteSpace(manager.Department)) return Forbid();
+        var managers = await service.Users.Find(u => u.Role == "Manager")
+            .Project(u => u.EmployeeId).ToListAsync();
+        var excluded = managers.Where(x => !string.IsNullOrEmpty(x)).ToArray();
         return Ok(await service.Db.GetCollection<Employee>("employees")
-            .Find(e => e.Department == manager.Department && e.Status != "Уволен")
+            .Find(e => e.Department == manager.Department && e.Status != "Уволен" && !excluded.Contains(e.Id!))
             .Project(e => new { e.FullName, e.Position, e.Department }).ToListAsync());
     }
 

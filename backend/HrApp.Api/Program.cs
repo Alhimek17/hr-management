@@ -26,7 +26,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var id = principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
                 var users = context.HttpContext.RequestServices.GetRequiredService<UserService>();
                 var user = id == null ? null : await users.ById(id);
-                if (user == null || principal.FindFirst("stamp")?.Value != user.Stamp || !principal.IsInRole(user.Role))
+                if (user == null || principal.FindFirst("stamp")?.Value != user.Stamp || !principal.IsInRole(user.Role) || !await users.Active(user))
                     context.Fail("Session expired");
             }
         };
@@ -98,6 +98,13 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+if (Directory.Exists(Path.Combine(app.Environment.ContentRootPath, "wwwroot")))
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+    app.MapFallbackToFile("/{*path:nonfile}", "index.html");
+    app.MapFallback("/api/{**path}", () => Results.NotFound());
+}
 app.UseCors("AllowAngular");
 app.UseAuthentication();
 app.UseAuthorization();

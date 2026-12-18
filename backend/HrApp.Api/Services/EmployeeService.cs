@@ -38,6 +38,7 @@ public class EmployeeService
     {
         var filter = Builders<Employee>.Filter.Eq(e => e.Id, id);
         if (version > 0) filter &= Builders<Employee>.Filter.Eq(e => e.Version, version.Value);
+        if (version == 0) filter &= Builders<Employee>.Filter.Eq(e => e.Version,0) | Builders<Employee>.Filter.Exists(e => e.Version,false);
         return (await _employees.DeleteOneAsync(filter)).DeletedCount == 1;
     }
 }

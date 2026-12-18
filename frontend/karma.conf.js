@@ -28,10 +28,9 @@ module.exports = function (config) {
     coverageReporter: {
       dir: process.env.LAB_COVERAGE || require('path').join(__dirname, './coverage'),
       subdir: '.',
-      file: 'cobertura-coverage.xml', // <-- Добавили имя файла
       reporters: [
         { type: 'html' },
-        { type: 'lcovonly' },
+        { type: 'lcovonly', file: 'lcov.info' },
         { type: 'text-summary' },
         { type: 'cobertura', file: 'cobertura-coverage.xml' }
       ]

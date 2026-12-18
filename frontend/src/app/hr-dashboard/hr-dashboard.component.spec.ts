@@ -18,6 +18,7 @@ describe('HrDashboardComponent', () => {
     fixture = TestBed.createComponent(HrDashboardComponent);
     
     fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne('http://localhost:5056/api/Employees/requests/count').flush(2);
   });
 
   afterEach(() => {
