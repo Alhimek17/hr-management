@@ -1,78 +1,113 @@
-name: CI - quality-test-build-metrics
-
+name: CI - HR tests and metrics
 on:
   push:
-    branches: [main, develop, 'feature/**', 'fix/**', 'release/**']
   pull_request:
-    branches: [main, develop]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   quality-test-build-metrics:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+    env:
+      LAB_MONGO_PORT: '27017'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
-      - name: Mark pipeline start
-        run: python3 -c "import time,pathlib;pathlib.Path('test-metrics/.pipeline-start').write_text(str(time.time()))"
-
-      # ---------- Frontend ----------
-      - uses: actions/setup-node@v4
+      - run: python3 -c "import time,pathlib;pathlib.Path('test-metrics/.pipeline-start').write_text(str(time.time()))"
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
-
-      - name: Install frontend deps
-        working-directory: frontend
-        run: npm ci
-
-      - name: ESLint
-        working-directory: frontend
-        run: npx eslint "src/**/*.{ts,html}" --format json --output-file eslint-report.json || true
-
-      - name: Frontend tests + coverage
-        working-directory: frontend
-        run: npx ng test --watch=false --browsers=ChromeHeadless --code-coverage
-
-      - name: Build frontend
-        working-directory: frontend
-        run: npm run build
-
-      # ---------- Backend ----------
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-
-      - name: Restore backend
-        run: dotnet restore backend/HrApp.slnx
-
-      - name: Backend tests + coverage
-        run: |
-          dotnet test backend/HrApp.slnx \
-            --collect:"XPlat Code Coverage" \
-            --logger "trx;LogFileName=test-results.trx" \
-            --results-directory ./TestResults
-
-      - name: Publish backend
-        run: dotnet publish backend/HrApp.Api/HrApp.Api.csproj -c Release -o ./publish
-
-      # ---------- Metrics ----------
-      - name: Collect metrics
-        run: python3 test-metrics/collect_metrics.py
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-python@v6
         with:
-          name: ci-artifacts
+          python-version: '3.12'
+      - run: npm ci --prefix frontend
+      - run: python -m pip install -r lab7/requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: ESLint
+        working-directory: frontend
+        run: npx eslint "src/**/*.{ts,html}" --format json --output-file eslint-report.json
+      - name: xUnit, Jasmine, Playwright and HTML report
+        run: python lab7/run.py
+      - name: Collect metrics
+        if: always() && hashFiles('reports/*/lab.trx') != ''
+        run: |
+          mkdir -p TestResults
+          cp -r reports/*/angular frontend/coverage
+          cp reports/*/lab.trx reports/*/*/coverage.cobertura.xml TestResults/
+          python test-metrics/collect_metrics.py
+      - name: Test summary
+        if: always()
+        shell: bash
+        run: |
+          python - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          from pathlib import Path
+          print("## Результаты тестирования HR Management\n")
+          report = max(Path("reports").glob("*/results.json"), default=None)
+          if not report:
+              print("⚠️ Отчёт не сформирован. Проверьте журнал запуска тестов.")
+              raise SystemExit(0)
+          data = json.loads(report.read_text(encoding="utf-8"))
+          tests = data["tests"]
+          groups = {
+              "Модульные · xUnit": [],
+              "Интеграционные · xUnit": [],
+              "Компоненты и маршруты · Jasmine": [],
+              "Пользовательские · Playwright": [],
+          }
+          labels = list(groups)
+          for suite, name, status in tests:
+              if suite == "xUnit":
+                  label = labels[0 if any(s in name for s in ("EmployeeNumberValidatorTests","AnalyticsTests")) else 1]
+              else:
+                  label = {"Jasmine": labels[2], "Playwright": labels[3]}.get(suite, suite)
+              groups.setdefault(label, []).append(status)
+          if data.get("errors") or any(not values for values in groups.values()):
+              print("⚠️ Неполный прогон. В итоге учтены только полученные результаты.\n")
+          print("| Вид тестирования | Всего | Пройдено | Ошибки | Пропущено |")
+          print("|:---|---:|---:|---:|---:|")
+          groups["**Итого**"] = [s for _, _, s in tests]
+          for label, values in groups.items():
+              n = len(values)
+              passed = values.count("Passed")
+              skipped = sum(s in ("Skipped", "NotExecuted") for s in values)
+              print(f"| {label} | {n} | {passed} | {n-passed-skipped} | {skipped} |")
+          if data.get("coverage"):
+              print("\n### Покрытие строк\n")
+              for line in data["coverage"]:
+                  print("- " + line)
+          metrics = Path("metrics-report.md")
+          if metrics.is_file():
+              print("\n<details><summary>Метрики проекта</summary>\n")
+              print(metrics.read_text(encoding="utf-8"))
+              print("\n</details>")
+          PY
+      - run: npm run build --prefix frontend
+      - name: Package and verify release
+        run: python release/package.py --skip-build --verify
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hr-lab8
           path: |
+            reports
             frontend/dist
             publish
-            frontend/coverage
-            TestResults
             frontend/eslint-report.json
             metrics.json
             metrics-report.md
-
 
   deploy:
     needs: quality-test-build-metrics
@@ -81,9 +116,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           
@@ -99,4 +134,4 @@ jobs:
         uses: JamesIves/github-pages-deploy-action@v4
         with:
           folder: frontend/dist/hr-app/browser
-          branch: gh-pages
+          branch: gh-pages

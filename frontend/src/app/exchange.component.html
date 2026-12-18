@@ -1,0 +1,49 @@
+<div class="account"><main>
+<header><strong>HR MANAGEMENT</strong><a href="/hr-dashboard">Сотрудники</a><a href="/profile">Мой профиль</a></header>
+<div class="line"><h1>Импорт и экспорт</h1>
+<label>Формат скачивания<select [(ngModel)]="format" [disabled]="busy">
+<option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV (.csv)</option></select></label></div>
+<p role="alert">{{error}}</p>
+<div class="panels">
+<section>
+<h2>Импорт сотрудников</h2>
+<p>До 1000 записей и 5 МБ. Используйте первый лист XLSX или CSV в UTF-8 с разделителем «,» или «;».</p>
+<button [disabled]="busy" (click)="download(true)">Скачать шаблон</button>
+<p>Обязательны табельный номер, ФИО, отдел, должность и оклад. Даты в формате ДД.ММ.ГГГГ или ГГГГ-ММ-ДД. Номера документов вводите как текст.</p>
+<p>Создаются новые действующие карточки вне расписания на полную ставку. Существующие записи не меняются.</p>
+<label>Файл сотрудников<input type="file" #input accept=".csv,.xlsx" [disabled]="busy" (change)="choose(input)"></label>
+<button [disabled]="!file || busy || committed" (click)="upload(false)">Проверить файл</button>
+@if (report; as r) {
+<div class="summary" role="status">
+<strong>{{committed?'Добавлено карточек':'Готово к импорту'}} · {{committed?r.added:r.valid}} из {{r.total}}</strong>
+<p>Ошибок · {{r.errors.length}}</p>
+@if (r.valid && !committed) { <button class="primary" [disabled]="busy" (click)="upload(true)">Импортировать корректные строки</button> }
+</div>
+@if (r.errors.length) {
+<button (click)="errorsFile()">Скачать ошибки CSV</button>
+<div class="list">
+@for (problem of r.errors;track $index) {<p>Строка {{problem.row}} · {{problem.message}}</p>}
+</div>
+}
+}
+</section>
+<section>
+<h2>Экспорт сотрудников</h2>
+<label>Поиск по ФИО, номеру или отделу<input type="search" [(ngModel)]="query"></label>
+<div class="line"><button (click)="selectMatches()">Выбрать найденных</button><button (click)="selected.clear()">Снять выбор</button></div>
+<div class="list">
+@for (p of matches();track p.id) {
+<label><input type="checkbox" [checked]="selected.has(p.id)" (change)="toggle(selected,p.id)">{{p.fullName}} · {{p.number}} · {{p.department}}</label>
+} @empty {<p>Нет сотрудников</p>}
+</div>
+<h3>Поля файла</h3>
+<div class="fields">
+@for (field of fields;track field) {
+<label><input type="checkbox" [checked]="included.has(field)" (change)="toggle(included,field)">{{field}}</label>
+}
+</div>
+<p>Выбрано сотрудников · {{selected.size}}. Полей · {{included.size}}.</p>
+@if (selected.size>1000) {<p>Выберите до 1000 сотрудников.</p>}
+<button class="primary" [disabled]="busy || !selected.size || selected.size>1000 || !included.size" (click)="download()">Скачать выбранных</button>
+</section>
+</div></main></div>

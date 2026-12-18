@@ -1,0 +1,24 @@
+.account {padding-top:32px}
+.account main {max-width:1220px}
+.grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr)); gap:0 20px}
+fieldset {border:0; margin:24px 0; min-width:0}
+legend,h2 {font-size:18px; font-weight:700; padding-top:20px; border-top:1px solid #e3ebf2; width:100%}
+h2 {margin-top:32px!important}
+.account input:disabled,.account select:disabled {background:#f4f7fb; border-color:transparent; color:#152e47; opacity:1}
+.scroll {overflow:auto; margin:24px 0}
+table {border-collapse:collapse; width:100%; text-align:left; font-size:14px}
+th {background:#eef4fa; white-space:nowrap}
+td,th {padding:14px 10px; border-bottom:1px solid #e3ebf2}
+.account table button {border:0; padding:0; background:transparent; text-align:left}
+.account table button:hover {text-decoration:underline}
+.account th button,span {color:#526880; font-size:13px}
+tr:hover {background:#f8fbff}
+.salary {color:#08725a; font-weight:600}
+.account .danger {color:#ad263d}
+
+.balances {display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+.balances div,.event {background:#f0f6fc;padding:18px;border-radius:12px;color:#23486d;font-size:14px}
+.balances b {display:block;font-size:23px;margin-top:8px}
+.entry {border-left:3px solid #3475c4;background:#f7fafc;padding:18px;margin:12px 0;overflow-wrap:anywhere}
+.entry small {color:#465f78;margin-right:20px}
+.entry.cancelled {border-color:#afbcca;color:#566576}

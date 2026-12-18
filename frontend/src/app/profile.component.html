@@ -1,0 +1,88 @@
+<div class="account"><main>
+  <header><strong>HR MANAGEMENT</strong>
+    @if (me?.role === 'HR') { <a href="/hr-dashboard">Сотрудники</a> }
+    <button (click)="logout()">Выйти</button>
+  </header>
+  <p role="status" [class.error]="failed">{{message}}</p>
+  @if (me; as user) {
+    <section>
+      <h1>Мой профиль</h1>
+      <p>{{user.username}} · {{roles[user.role]}} {{user.department}}</p>
+      <div class="line">
+        <label>ФИО<input [(ngModel)]="user.fullName" maxlength="120"></label>
+        <label>Телефон<input type="tel" placeholder="+79001234567" [(ngModel)]="user.phone"></label>
+      </div>
+      <button class="primary" (click)="save('me',{fullName:user.fullName,phone:user.phone})">Сохранить профиль</button>
+    </section>
+    @if (user.role === 'HR') {
+      <section>
+        <div class="line">
+          <h2>Заявки на регистрацию @if (loaded) { ({{requests.length}}) }</h2>
+          <button [disabled]="sending" (click)="refresh()">Обновить</button>
+        </div>
+        @if (requests.length) { <p>Перед оформлением проверьте личность заявителя и его адрес. Привязка откроет доступ к документам и окладу.</p> }
+        @for (item of requests; track item.id) {
+          <article>
+            <strong>{{item.fullName || 'ФИО не указаны'}}</strong> · {{item.username}}
+            <p>Ожидает решения @if (item.phone) { · {{item.phone}} }</p>
+            @if (item.matches.length === 1) {
+              @let c = item.matches[0];
+              <p>Карточка № {{c.number}} · {{c.fullName}} · {{c.department}} · {{c.position}} · {{c.status}}</p>
+            } @else if (item.matches.length > 1) {
+              <p>У нескольких карточек этот email. Уточните адреса в списке сотрудников.</p>
+            }
+            <div class="line">
+              @if (!item.matches.length) {
+                <a [href]="'/hr-dashboard?request='+item.id">Принять и оформить</a>
+              } @else if (item.matches.length === 1 && item.matches[0].status === 'Работает') {
+                <button [disabled]="sending" (click)="decide(item,'link')">Привязать к карточке</button>
+              }
+              <button [disabled]="sending" (click)="decide(item,'reject')">Отклонить</button>
+            </div>
+          </article>
+        } @empty { @if (loaded) { <p>Необработанных заявок нет.</p> } }
+      </section>
+    }
+    @if (user.card; as c) {
+      <section>
+        <h2>Моя кадровая карточка · № {{c.number}}</h2>
+        <p>{{c.fullName}} · {{c.birthDate || 'Дата рождения не указана'}} · {{c.gender || 'Пол не указан'}}</p>
+        <h3>{{c.department}} · {{c.position}}</h3>
+        <p>Оклад {{c.salary}} ₽ · Ставка {{c.rate}} · Дата приёма {{c.hireDate || '—'}}</p>
+        <p>{{c.email}} · {{c.phone || 'Телефон не указан'}}</p>
+        <details><summary>Документы</summary>
+          <p>Паспорт {{c.passport || '—'}} · СНИЛС {{c.snils || '—'}} · ИНН {{c.inn || '—'}}</p>
+        </details>
+        <h3>Трудовая деятельность</h3>
+        <p>Использовано дней отпуска за всё время · {{c.days}}</p>
+        @for (event of c.events; track $index) {
+          <p>{{event.start}} @if (event.end) { — {{event.end}} } · {{event.kind}}
+            @if (event.cancelled) { (отменено) }
+            @if (event.kind === 'Перевод' || event.kind === 'Приём') { · {{event.department}} · {{event.position}} }
+          </p>
+        } @empty { <p>Событий пока нет.</p> }
+      </section>
+    } @else if (user.requestStatus === 'pending') {
+      <section><h2>Заявка на рассмотрении</h2>
+        <p>Ваша заявка отправлена в отдел кадров. После решения HR обновите страницу.</p>
+        <a href="/profile">Проверить статус</a>
+      </section>
+    } @else if (user.requestStatus === 'rejected') {
+      <section><h2>Заявка отклонена</h2><p>Для уточнения причины обратитесь в отдел кадров.</p></section>
+    }
+    @if (user.role === 'Manager') {
+      <section><h2>Мой отдел · {{user.department}}</h2>
+        @for (person of team; track $index) { <article>{{person.fullName}} · {{person.position}}</article> }
+        @empty { <p>В этом отделе пока нет сотрудников.</p> }
+      </section>
+    }
+    <section><h2>Смена пароля</h2>
+      <p>От 8 символов. После смены пароля войдите заново.</p>
+      <div class="line">
+        <label>Текущий пароль<input type="password" [(ngModel)]="current"></label>
+        <label>Новый пароль<input type="password" [(ngModel)]="password"></label>
+      </div>
+      <button (click)="save('password',{current,password})">Сменить пароль</button>
+    </section>
+  }
+</main></div>

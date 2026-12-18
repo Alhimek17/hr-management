@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Сбор метрик качества для лабораторной работы №5."""
+
 import json
 import subprocess
 import xml.etree.ElementTree as ET
@@ -128,7 +128,7 @@ def main():
           f"| 1 | Ошибки линтера | {errors} |",
           f"| 2 | Предупреждения линтера | {warnings} |",
           f"| 3 | Покрытие тестами, % | {coverage_pct} |",
-          f"| 4 | Тесты пройдено / упало | {passed} / {failed} |",
+          f"| 4 | Тесты xUnit пройдено / упало | {passed} / {failed} |",
           f"| 5 | Коммитов за 7 дней | {commits} |",
           f"| 6 | Средний размер коммита, строк | {round(avg_size, 1)} |",
           f"| 7 | Время пайплайна, сек | {duration} |", ""]

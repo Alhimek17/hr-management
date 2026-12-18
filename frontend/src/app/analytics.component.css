@@ -1,0 +1,23 @@
+.account{padding-top:32px}
+.account main{max-width:1180px}
+h1{margin-top:30px!important}
+.stats,.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+.stats div{background:#163859;color:#dbebfa;border-radius:14px;padding:18px;font-size:14px;display:flex;flex-direction:column;justify-content:space-between}
+.stats b{display:block;color:white;margin-top:12px;font-size:28px}
+.stats div:nth-child(3){background:#126859}
+.warning{background:#fff1d7;color:#814607;padding:14px;border-radius:10px}
+[role=alert]{color:#a12737}
+.scroll{overflow:auto}
+svg{width:100%;max-height:300px;display:block;margin:16px auto;fill:#526981;font-size:13px}
+section strong,summary{color:#1460bf}
+section strong span{color:#be4d24}
+summary{cursor:pointer;font-weight:600}
+.groups{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.groups section{margin:0;padding:24px}
+.groups .line{margin:16px 0 6px;overflow-wrap:anywhere;font-size:14px}
+.track{background:#edf1f7;border-radius:8px;overflow:hidden}
+.track div{height:9px;background:#2266bc}
+.groups section:nth-child(2) .track div{background:#158574}
+.groups section:nth-child(3) .track div{background:#7950be}
+table{width:100%;text-align:left;border-collapse:collapse}
+th,td{padding:10px;border-bottom:1px solid #dfe7ef}

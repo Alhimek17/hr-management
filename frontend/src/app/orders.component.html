@@ -1,0 +1,53 @@
+<div class="account"><main>
+<header><strong>HR MANAGEMENT</strong><a href="/hr-dashboard">Сотрудники</a><a href="/staffing">Штатное расписание</a></header>
+<h1>Кадровые приказы</h1>
+<p role="alert">{{error}}</p>
+<div class="workspace">
+<aside>
+<section>
+<h2>Оформление</h2>
+<form ngNativeValidate (ngSubmit)="generate(false)">
+<fieldset [disabled]="busy">
+<label>Сотрудник<select required name="person" [ngModel]="form.employeeId" (ngModelChange)="select($event)">
+<option value="">Выберите сотрудника</option>
+@for (p of people; track p.id) {<option [value]="p.id">{{p.fullName}} · {{p.number}}</option>}
+</select></label>
+<label>Тип приказа и дата события<select required name="event" [ngModel]="form.eventId" (ngModelChange)="choose($event)">
+<option value="">Выберите событие</option>
+@for (e of events; track e.id) {<option [value]="e.id">{{e.kind}} · {{e.start | date:'dd.MM.yyyy'}}</option>}
+</select></label>
+@if (form.employeeId && !events.length && !busy) {<p>Сначала оформите кадровое событие в карточке сотрудника.</p>}
+<label>Организация<input name="org" required maxlength="120" [(ngModel)]="form.organization" (ngModelChange)="clear()" placeholder="Название организации"></label>
+<label>Документ-основание<input name="basis" required maxlength="200" [(ngModel)]="form.basis" (ngModelChange)="clear()" placeholder="Название, номер и дата"></label>
+<button class="primary" [disabled]="!form.eventId">Предпросмотр</button>
+</fieldset></form>
+</section>
+<section>
+<h2>Архив · {{orders.length}}</h2>
+<input type="search" aria-label="Поиск в архиве" placeholder="ФИО, номер или тип" [(ngModel)]="search">
+@for (o of filtered();track o.id) {
+<button class="record" [disabled]="busy" (click)="show(o)">{{o.fullName}} · {{o.kind}}<small>№ {{o.number}} · {{o.created | date:'dd.MM.yyyy'}} {{o.cancelled?'· Отменён':''}}</small></button>
+} @empty { <p>Нет приказов</p> }
+</section></aside>
+<div class="viewer">
+@if (current; as o) {
+<div class="tools">
+@if (o.cancelled) {<strong>Отпуск отменён. Приказ недействителен.</strong>}
+@else if (draft) {<button class="primary" [disabled]="busy" (click)="generate(true)">Выпустить и сохранить в архив</button>}
+@else {
+<button class="primary" (click)="print()">Печать</button>
+<button (click)="download(o,'pdf')">Скачать PDF</button>
+<button (click)="download(o,'docx')">Скачать DOCX</button>
+}
+</div>
+<article>
+@if (draft || o.cancelled) {<strong>{{draft?'ПРОЕКТ':'ОТМЕНЁН'}}</strong>}
+@for (line of o.lines;track $index) { <p>{{line}}</p> }
+</article>
+<footer>Подготовил {{o.author}} · {{o.created | date:'dd.MM.yyyy HH:mm'}}</footer>
+} @else {
+<section><h2>Предпросмотр приказа</h2><p>Выберите событие и заполните реквизиты или откройте готовый приказ из архива.</p>
+<p>После выпуска документ можно распечатать и скачать в PDF или DOCX. Текст сохранённого приказа остаётся неизменным.</p></section>
+}
+</div>
+</div></main></div>
